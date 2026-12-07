@@ -64,6 +64,7 @@ export const QUICK_TEMPLATES: QuickTemplate[] = [
           position: { x: 360, y: 180 },
           data: {
             title: "Validate Payload",
+            originalTitle: "Google Gemini",
             subtitle: "Gemini 1.5 Pro & Flash multimodal intelligence",
             category: "ai",
             iconName: "gemini",
@@ -132,6 +133,7 @@ export const QUICK_TEMPLATES: QuickTemplate[] = [
           position: { x: 100, y: 180 },
           data: {
             title: "Fetch Snapshot",
+            originalTitle: "HTTP Request",
             subtitle: "Trigger via HTTP or make outbound REST API requests",
             category: "trigger",
             iconName: "http",
@@ -149,6 +151,7 @@ export const QUICK_TEMPLATES: QuickTemplate[] = [
           position: { x: 360, y: 180 },
           data: {
             title: "Summarize Snapshot",
+            originalTitle: "OpenAI GPT",
             subtitle: "GPT-4o & GPT-4o-mini completion and reasoning",
             category: "ai",
             iconName: "openai",
@@ -167,6 +170,7 @@ export const QUICK_TEMPLATES: QuickTemplate[] = [
           position: { x: 620, y: 180 },
           data: {
             title: "Backup Summary Email",
+            originalTitle: "Send Email",
             subtitle: "Deliver transactional emails via SMTP",
             category: "action",
             iconName: "email",
@@ -220,6 +224,7 @@ export const QUICK_TEMPLATES: QuickTemplate[] = [
           position: { x: 100, y: 180 },
           data: {
             title: "Support Logs Input",
+            originalTitle: "Input Trigger",
             subtitle: "Provide initial text prompt or structured data",
             category: "trigger",
             iconName: "input",
@@ -236,6 +241,7 @@ export const QUICK_TEMPLATES: QuickTemplate[] = [
           position: { x: 360, y: 180 },
           data: {
             title: "Kai AI Reasoning",
+            originalTitle: "Anthropic Claude",
             subtitle: "Claude 3.5 Sonnet & Haiku text reasoning",
             category: "ai",
             iconName: "claude",
@@ -254,6 +260,7 @@ export const QUICK_TEMPLATES: QuickTemplate[] = [
           position: { x: 620, y: 180 },
           data: {
             title: "Email Alert",
+            originalTitle: "Send Email",
             subtitle: "Send automated email alerts to your team",
             category: "action",
             iconName: "email",
