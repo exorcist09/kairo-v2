@@ -183,44 +183,6 @@ These concepts allow Kairo to model complex automation pipelines while keeping w
 
 ---
 
-## Project Structure
-
-```text
-kairo-v2/
-│
-├── backend/                  # Express 5 + Bun API server, Prisma ORM, BullMQ workers & Socket.io
-│   ├── analytics/            # Execution metrics & overview analytics service/routes
-│   ├── auth/                 # JWT authentication (register, login, logout)
-│   ├── billing/              # Credit plans, ledger history & Razorpay payment verification
-│   ├── credentials/          # Per-user API keys & service credentials management
-│   ├── execution/            # Graph execution engine, executor registry & node executors
-│   ├── lib/                  # Prisma client, Redis, Socket.io & Razorpay initialization
-│   ├── prisma/               # PostgreSQL schema, migrations & credit plan seed script
-│   ├── profile/              # User profile, avatar, email & password endpoints
-│   ├── queues/               # BullMQ workflow execution queue & background worker
-│   ├── workflows/            # Workflow CRUD, rename & editor state persistence
-│   ├── app.ts                # Express application & route mounting
-│   ├── server.ts             # HTTP + Socket.io server entrypoint
-│   └── docker-compose.yml    # Local Redis container configuration
-│
-├── frontend/                 # Next.js 16 + React 19 + React Flow visual workspace
-│   ├── public/               # Logos, auth artwork & user avatars
-│   └── src/
-│       ├── api/              # Axios client & modular API services
-│       ├── app/              # Next.js App Router pages ((auth), (dashboard), editor, payment)
-│       ├── editor/           # React Flow canvas, topbar, node sidebar & live worker telemetry
-│       ├── lib/              # Socket.io client singleton
-│       ├── pages/            # Dashboard views (Home, Workflows, Credentials, Billing, Settings, Notifications)
-│       ├── shared/           # Sidebar, modals, skeletons & Kai AI Assistant widget
-│       ├── utils/            # Auth helpers & node/credit constants
-│       └── zusstore/         # Zustand state stores
-│
-├── kairo.mp4                 # Product walkthrough video
-└── README.md
-```
-
----
-
 ## Getting Started
 
 ### Prerequisites
@@ -313,21 +275,3 @@ bun run dev
 The frontend application will be available at `http://localhost:3000`.
 
 ---
-
-## API Overview
-
-| Prefix | Purpose |
-|---|---|
-| `GET /api/health` | Service health check |
-| `/api/auth` | User registration, login, and logout |
-| `/api/me`, `/api/update*` | Profile, avatar, email, and password management |
-| `/api/workflows` | Workflow CRUD, rename, editor state save (`POST /:id/save`), and execution (`POST /:id/execute`) |
-| `/api/credentials` | List, save, and delete stored service credentials |
-| `/api/billing` | Credit plans, balance, ledger history, Razorpay order creation, and payment verification |
-| `/api/analytics` | Overview analytics summary and execution trend series |
-
----
-
-## License
-
-This project is currently under development.
