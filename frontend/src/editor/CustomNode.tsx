@@ -53,6 +53,7 @@ export interface WorkflowNodeData {
   values?: Record<string, unknown>;
   channel?: string;
   message?: string;
+  secret?: string;
 
   // Legacy / UI compat fields
   browserUrl?: string;
@@ -312,13 +313,20 @@ function CustomNode({ id, data, selected }: any) {
                   <option value="POST">POST</option>
                   <option value="PUT">PUT</option>
                   <option value="PATCH">PATCH</option>
-                  <option value="DELETE">DELETE</option>
                 </select>
                 <CaretDown className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 w-2.5 h-2.5 text-gray-400" />
               </div>
               <div className="text-[9px] text-gray-500 font-mono truncate mt-0.5">
                 {nodeData.url || nodeData.endpointUrl || "https://..."}
               </div>
+            </div>
+          )}
+
+          {/* Webhook Trigger: Method & endpoint badge */}
+          {nodeData.type === NodeType.WEBHOOK_TRIGGER && (
+            <div className="mt-1 flex items-center gap-1 text-[9px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded border border-blue-200/50 truncate">
+              <span className="font-bold">{nodeData.method || "POST"}</span>
+              <span className="truncate text-gray-600 font-mono">{nodeData.url || "/api/webhooks/..."}</span>
             </div>
           )}
 
