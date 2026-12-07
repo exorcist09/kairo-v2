@@ -1,13 +1,12 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useState } from "react";
 import { Handle, Position } from "@xyflow/react";
 import {
   Lightning,
   Database,
   Sparkle,
   Brain,
-  ChatCircleDots,
   EnvelopeSimple,
   Globe,
   Trash,
@@ -20,11 +19,13 @@ import {
   GitBranch,
   GitFork,
   Code,
+  Coins,
 } from "@phosphor-icons/react";
-import { NodeType } from "@/utils/constants";
+import { NodeType, NODE_CREDIT_COSTS } from "@/utils/constants";
 
 export interface WorkflowNodeData {
   title: string;
+  originalTitle?: string;
   subtitle: string;
   description?: string;
   category: "trigger" | "action" | "ai" | "logic";
@@ -46,13 +47,18 @@ export interface WorkflowNodeData {
   from?: string;
   to?: string;
   subject?: string;
+  bodyMode?: "auto" | "manual";
   query?: string;
+  queryMode?: "manual" | "auto";
+  params?: string | unknown[];
+  runInTransaction?: boolean;
   formUrl?: string;
   formId?: string;
   fields?: Array<{ questionId: string; title: string; type: string; options?: string[] }>;
   values?: Record<string, unknown>;
   channel?: string;
   message?: string;
+  secret?: string;
 
   // Legacy / UI compat fields
   browserUrl?: string;
@@ -75,6 +81,7 @@ export interface WorkflowNodeData {
   onOpenSettings?: (id: string) => void;
   onChangeText?: (id: string, text: string) => void;
   onChangeMethod?: (id: string, method: string) => void;
+  onChangeTitle?: (id: string, title: string) => void;
 }
 
 const ICON_MAP: Record<string, any> = {
@@ -92,8 +99,6 @@ const ICON_MAP: Record<string, any> = {
   gemini_executer: Brain,
   email: EnvelopeSimple,
   email_executer: EnvelopeSimple,
-  slack: ChatCircleDots,
-  slack_executer: ChatCircleDots,
   http: Globe,
   http_trigger: Globe,
   browser: Globe,
@@ -140,11 +145,18 @@ export function formatCleanOutput(outputData: any): string {
   if (outputData.title && typeof outputData.title === "string") {
     return outputData.title;
   }
+  if (Array.isArray(outputData.rows)) {
+    const commandLabel = outputData.command ? ` (${outputData.command})` : "";
+    if (outputData.rows.length > 0) {
+      return (
+        `${outputData.rowCount ?? outputData.rows.length} row(s) returned${commandLabel}:\n` +
+        JSON.stringify(outputData.rows, null, 2)
+      );
+    }
+    return `SQL executed${commandLabel} — ${outputData.rowCount ?? 0} row(s) affected${outputData.query ? `\n\n${outputData.query}` : ""}`;
+  }
   if (outputData.query && typeof outputData.query === "string") {
     return `Executed SQL:\n${outputData.query}`;
-  }
-  if (Array.isArray(outputData.rows)) {
-    return `${outputData.rowCount ?? outputData.rows.length} rows returned:\n` + JSON.stringify(outputData.rows, null, 2);
   }
   if (
     outputData.result &&
@@ -166,6 +178,8 @@ export function formatCleanOutput(outputData: any): string {
 
 function CustomNode({ id, data, selected }: any) {
   const nodeData = data as WorkflowNodeData;
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [draftTitle, setDraftTitle] = useState(nodeData.title || "");
   const iconKey = (nodeData.iconName || "").toLowerCase();
   const IconComponent =
     ICON_MAP[iconKey] ||
@@ -197,6 +211,12 @@ function CustomNode({ id, data, selected }: any) {
     nodeData.type === NodeType.CLAUDE_EXECUTER ||
     nodeData.type === NodeType.OPENAI_EXECUTER ||
     nodeData.type === NodeType.GEMINI_EXECUTER;
+
+  const nodeTypeKey = String(nodeData.nodeType || nodeData.type || "").toUpperCase();
+  const nodeCost =
+    typeof (nodeData as any).cost === "number"
+      ? (nodeData as any).cost
+      : NODE_CREDIT_COSTS[nodeTypeKey] ?? 0;
 
   // Node border colors matching user requirements:
   // - Currently running: GREEN (border-emerald-500)
@@ -240,6 +260,13 @@ function CustomNode({ id, data, selected }: any) {
             >
               <IconComponent weight="duotone" className="w-3 h-3" />
             </div>
+            <span
+              className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-[9px] font-semibold"
+              title={`${nodeCost} credits`}
+            >
+              <Coins weight="duotone" className="w-2.5 h-2.5 text-emerald-600" />
+              <span>{nodeCost}</span>
+            </span>
             {status === "running" && (
               <span className="text-[9px] font-bold text-white bg-emerald-500 px-1.5 py-0.5 rounded animate-pulse">
                 Running
@@ -292,9 +319,50 @@ function CustomNode({ id, data, selected }: any) {
 
         {/* Title & Preview info */}
         <div className="min-w-0">
-          <h4 className="text-[11px] font-bold text-gray-900 leading-tight truncate">
-            {nodeData.title}
-          </h4>
+          {isEditingTitle ? (
+            <input
+              type="text"
+              autoFocus
+              value={draftTitle}
+              onChange={(e) => setDraftTitle(e.target.value)}
+              onBlur={() => {
+                const next = draftTitle.trim();
+                if (next && next !== nodeData.title) {
+                  nodeData.onChangeTitle?.(id, next);
+                }
+                setIsEditingTitle(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  (e.target as HTMLInputElement).blur();
+                } else if (e.key === "Escape") {
+                  setDraftTitle(nodeData.title || "");
+                  setIsEditingTitle(false);
+                }
+              }}
+              onClick={(e) => e.stopPropagation()}
+              className="nodrag nowheel nopan w-full text-[11px] font-bold text-gray-900 bg-blue-50/60 border border-blue-400 rounded px-1 py-0.5 focus:outline-none"
+            />
+          ) : (
+            <div>
+              <h4
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  setDraftTitle(nodeData.title || "");
+                  setIsEditingTitle(true);
+                }}
+                title="Double-click to rename"
+                className="text-[11px] font-bold text-gray-900 leading-tight truncate cursor-text"
+              >
+                {nodeData.title}
+              </h4>
+              {nodeData.originalTitle && nodeData.originalTitle !== nodeData.title && (
+                <p className="text-[9px] text-gray-400 leading-tight truncate">
+                  {nodeData.originalTitle}
+                </p>
+              )}
+            </div>
+          )}
 
           {/* HTTP Trigger / Request: Method dropdown */}
           {isHttpRequest && (
@@ -312,13 +380,20 @@ function CustomNode({ id, data, selected }: any) {
                   <option value="POST">POST</option>
                   <option value="PUT">PUT</option>
                   <option value="PATCH">PATCH</option>
-                  <option value="DELETE">DELETE</option>
                 </select>
                 <CaretDown className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 w-2.5 h-2.5 text-gray-400" />
               </div>
               <div className="text-[9px] text-gray-500 font-mono truncate mt-0.5">
                 {nodeData.url || nodeData.endpointUrl || "https://..."}
               </div>
+            </div>
+          )}
+
+          {/* Webhook Trigger: Method & endpoint badge */}
+          {nodeData.type === NodeType.WEBHOOK_TRIGGER && (
+            <div className="mt-1 flex items-center gap-1 text-[9px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded border border-blue-200/50 truncate">
+              <span className="font-bold">{nodeData.method || "POST"}</span>
+              <span className="truncate text-gray-600 font-mono">{nodeData.url || "/api/webhooks/..."}</span>
             </div>
           )}
 
@@ -363,10 +438,28 @@ function CustomNode({ id, data, selected }: any) {
             </div>
           )}
 
-          {/* PostgreSQL: Query preview */}
+          {/* PostgreSQL: Connection status, mode & query preview */}
           {nodeData.type === NodeType.POSTGRES_EXECUTER && (
-            <div className="mt-1 text-[9px] font-mono text-gray-600 bg-gray-50 p-1 rounded border border-gray-200 truncate">
-              {nodeData.query || "SELECT * FROM ..."}
+            <div className="mt-1 flex flex-col gap-0.5">
+              <div className="flex items-center justify-between text-[9px]">
+                <span className="font-semibold text-indigo-700 bg-indigo-50 px-1 rounded truncate max-w-[95px]">
+                  {nodeData.queryMode === "auto" ? "Upstream SQL" : "SQL Query"}
+                  {nodeData.runInTransaction ? " • TX" : ""}
+                </span>
+                <span className={nodeData.credentialId ? "text-emerald-600 font-medium" : "text-amber-600 font-medium"}>
+                  {nodeData.credentialId ? "✓ DB set" : "! Missing DB"}
+                </span>
+              </div>
+              <div className="text-[9px] font-mono text-gray-600 bg-gray-50 p-1 rounded border border-gray-200 truncate">
+                {nodeData.queryMode === "auto"
+                  ? "SQL from previous node"
+                  : nodeData.query || "SELECT * FROM ..."}
+              </div>
+              {status === "success" && nodeData.outputData?.rowCount !== undefined && (
+                <span className="text-[9px] text-gray-500 font-medium">
+                  {nodeData.outputData.rowCount} row(s) {nodeData.outputData.command ? `• ${nodeData.outputData.command}` : ""}
+                </span>
+              )}
             </div>
           )}
 

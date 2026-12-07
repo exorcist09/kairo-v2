@@ -38,10 +38,11 @@ export type ClaudeNodeData = {
 
 export type EmailNodeData = {
   credentialId: string;
-  from: string;
+  from?: string;
   to: string;
   subject?: string;
   body?: string;
+  bodyMode?: "auto" | "manual";
 };
 
 
@@ -73,6 +74,8 @@ export type GoogleFormNodeData = {
 
 export type PostgresNodeData = {
   credentialId: string;
-
-  query: string;
+  query?: string;
+  queryMode?: "manual" | "auto";
+  params?: unknown[] | string;
+  runInTransaction?: boolean;
 };

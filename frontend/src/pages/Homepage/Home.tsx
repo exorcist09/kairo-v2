@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Plus,
   Lightning,
@@ -17,7 +18,8 @@ import {
 } from "@phosphor-icons/react";
 import CreateWorkflowModal from "../Workflowpage/components/CreateWorkflowModal";
 import AnalyticsEmptyGrid from "./components/AnalyticsEmptyGrid";
-import { saveWorkflow } from "@/api/workflow.api";
+import { QUICK_TEMPLATES, QuickTemplate } from "@/utils/quickTemplates";
+import { saveWorkflow, saveWorkflowCanvas } from "@/api/workflow.api";
 import { useBillingStore } from "@/zusstore/billing.store";
 import { useCredentialStore } from "@/zusstore/credential.store";
 import { useWorkflowStore } from "@/zusstore/workflow.store";
@@ -57,21 +59,6 @@ const DEFAULT_ANALYTICS_DATA: Record<
   },
 };
 
-const TEMPLATES = [
-  {
-    name: "Webhook Ingestion",
-    description: "Listen for external webhooks and pipe validated payloads directly into database.",
-  },
-  {
-    name: "Scheduled Cron Sync",
-    description: "Automated recurring pipeline for snapshots, indexing, and cold storage backups.",
-  },
-  {
-    name: "AI Reasoning Pipeline",
-    description: "Analyze incoming support logs with Kai AI and dispatch structured Slack alerts.",
-  },
-];
-
 const formatPlanName = (p?: string) => {
   switch (p) {
     case "SMALL":
@@ -89,9 +76,10 @@ const formatPlanName = (p?: string) => {
 };
 
 export default function Home() {
+  const router = useRouter();
   const [timeFilter, setTimeFilter] = useState<"Today" | "7 Days" | "30 Days">("7 Days");
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedTemplate, setSelectedTemplate] = useState<{ name: string; description: string } | null>(null);
+  const [creatingTemplateId, setCreatingTemplateId] = useState<string | null>(null);
 
   const {
     balance: creditBalance,
@@ -114,6 +102,7 @@ export default function Home() {
     loading: wfLoading,
     hasLoaded: wfHasLoaded,
     fetchWorkflows,
+    addWorkflow,
   } = useWorkflowStore();
 
   const {
@@ -166,7 +155,6 @@ export default function Home() {
           <button
             type="button"
             onClick={() => {
-              setSelectedTemplate(null);
               setIsModalOpen(true);
             }}
             className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors shadow-xs cursor-pointer flex-shrink-0"
@@ -547,30 +535,59 @@ export default function Home() {
 
               {/* 3 cards horizontally without icon */}
               <div className="z-10 relative grid grid-cols-1 md:grid-cols-3 gap-4">
-                {TEMPLATES.map((tmpl) => (
-                  <div
-                    key={tmpl.name}
-                    onClick={() => {
-                      setSelectedTemplate({ name: tmpl.name, description: tmpl.description });
-                      setIsModalOpen(true);
-                    }}
-                    className="group p-5 rounded-2xl border border-gray-200/80 bg-gray-50/50 hover:bg-white hover:border-blue-300 hover:shadow-xs transition-all cursor-pointer flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between mb-2">
-                        <h4 className="text-sm font-bold text-gray-900 group-hover:text-blue-600 transition-colors">
-                          {tmpl.name}
-                        </h4>
-                        <span className="text-xs font-semibold text-blue-600 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
-                          Use <ArrowRight weight="bold" className="w-3 h-3" />
-                        </span>
+                {QUICK_TEMPLATES.map((tmpl: QuickTemplate) => {
+                  const isCreating = creatingTemplateId === tmpl.id;
+                  const isDisabled = creatingTemplateId !== null;
+                  return (
+                    <button
+                      key={tmpl.id}
+                      type="button"
+                      disabled={isDisabled}
+                      onClick={async () => {
+                        if (creatingTemplateId) return;
+                        setCreatingTemplateId(tmpl.id);
+                        try {
+                          const workflow = await addWorkflow(tmpl.name, tmpl.description);
+                          if (!workflow?.id) {
+                            throw new Error("Workflow ID was not returned");
+                          }
+                          await saveWorkflowCanvas(workflow.id, tmpl.buildCanvas());
+                          router.push(`/editor/${workflow.id}`);
+                        } catch (err) {
+                          console.error("Failed to create workflow from template", err);
+                          setCreatingTemplateId(null);
+                        }
+                      }}
+                      className={`group text-left p-5 rounded-2xl border border-gray-200/80 bg-gray-50/50 hover:bg-white hover:border-blue-300 hover:shadow-xs transition-all flex flex-col justify-between ${
+                        isDisabled ? "opacity-60 cursor-wait" : "cursor-pointer"
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between mb-2">
+                          <h4 className="text-sm font-bold text-gray-900 group-hover:text-blue-600 transition-colors">
+                            {tmpl.name}
+                          </h4>
+                          <span
+                            className={`text-xs font-semibold text-blue-600 transition-opacity flex items-center gap-1 ${
+                              isCreating ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+                            }`}
+                          >
+                            {isCreating ? (
+                              "Opening..."
+                            ) : (
+                              <>
+                                Use <ArrowRight weight="bold" className="w-3 h-3" />
+                              </>
+                            )}
+                          </span>
+                        </div>
+                        <p className="text-xs text-gray-500 line-clamp-2 leading-relaxed">
+                          {tmpl.description}
+                        </p>
                       </div>
-                      <p className="text-xs text-gray-500 line-clamp-2 leading-relaxed">
-                        {tmpl.description}
-                      </p>
-                    </div>
-                  </div>
-                ))}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -580,13 +597,12 @@ export default function Home() {
 
       {/* Create Workflow Modal */}
       <CreateWorkflowModal
-        key={isModalOpen ? selectedTemplate?.name || "new" : "closed"}
+        key={isModalOpen ? "new" : "closed"}
         isOpen={isModalOpen}
-        initialName={selectedTemplate?.name || ""}
-        initialDescription={selectedTemplate?.description || ""}
+        initialName=""
+        initialDescription=""
         onClose={() => {
           setIsModalOpen(false);
-          setSelectedTemplate(null);
         }}
         onCreate={async (name, description) => {
           try {
@@ -595,10 +611,9 @@ export default function Home() {
               workflowDescription: description,
             });
             setIsModalOpen(false);
-            setSelectedTemplate(null);
             window.location.href = "/workflows";
           } catch (err) {
-            console.error("Failed to create workflow from template", err);
+            console.error("Failed to create workflow", err);
           }
         }}
       />
