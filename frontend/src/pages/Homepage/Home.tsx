@@ -123,12 +123,16 @@ export default function Home() {
     fetchAnalytics,
   } = useAnalyticsStore();
 
+  const { notifications, fetchNotifications } = useNotificationStore();
+  const unreadNotificationsCount = notifications.filter((n) => !n.isRead).length;
+
   useEffect(() => {
     fetchBillingData(true);
     fetchCredentials();
     fetchWorkflows();
     fetchAnalytics();
-  }, [fetchBillingData, fetchCredentials, fetchWorkflows, fetchAnalytics]);
+    fetchNotifications();
+  }, [fetchBillingData, fetchCredentials, fetchWorkflows, fetchAnalytics, fetchNotifications]);
 
   const totalCreditsConsumed = (billingHistory || [])
     .filter((tx: any) => tx.type === "USAGE")
