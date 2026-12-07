@@ -32,6 +32,7 @@ export const calculateWorkflowCredits = (
 export const startWorkflowExecution = async (
   workflowId: string,
   userId: string,
+  webhookPayload?: any,
 ) => {
   // Validate that workflow belongs to authenticated user and load its nodes
   const workflow = await prisma.workflow.findFirst({
@@ -113,7 +114,7 @@ export const startWorkflowExecution = async (
   // Real-time progress is streamed via Socket.io
   (async () => {
     try {
-      const results = await executeWorkflow(workflowId);
+      const results = await executeWorkflow(workflowId, webhookPayload);
 
       // Persist results into each node's data so completed workflows display output results
       if (results && typeof results === "object") {

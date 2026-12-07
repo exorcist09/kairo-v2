@@ -8,6 +8,7 @@ import workflowRouter from "./workflows/workflow.route";
 import credentialsRouter from "./credentials/credentials.route";
 import billingRouter from "./billing/billing.route";
 import analyticsRouter from "./analytics/analytics.route";
+import { triggerWebhookController } from "./execution/execution.controller";
 
 const app = express();
 
@@ -42,5 +43,8 @@ app.use("/api/billing", billingRouter);
 
 // OK
 app.use("/api/analytics", analyticsRouter);
+
+// Public webhook trigger endpoint
+app.all("/api/webhooks/:workflowId", triggerWebhookController);
 
 export default app;

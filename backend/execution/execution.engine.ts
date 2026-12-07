@@ -3,7 +3,7 @@ import { executorRegistry } from "./executor.registry";
 import type { ExecutionContext } from "./executors/node_context.schema";
 import { emitToWorkflow } from "../lib/socket";
 
-export const executeWorkflow = async (workflowId: string) => {
+export const executeWorkflow = async (workflowId: string, webhookPayload?: any) => {
   // Load the workflow definition from PostgreSQL
   const workflow = await prisma.workflow.findUnique({
     where: {
@@ -26,6 +26,7 @@ export const executeWorkflow = async (workflowId: string) => {
   const context: ExecutionContext = {
     results: {},
     connections: workflow.connections,
+    webhookPayload,
   };
 
   const nodeMap = new Map(workflow.nodes.map((node) => [node.id, node]));
@@ -42,6 +43,21 @@ export const executeWorkflow = async (workflowId: string) => {
       return;
     }
 
+    // Collect incoming inputs passed to this node
+    const incomingConnections = workflow.connections.filter(
+      (connection) => connection.toNodeId === node.id,
+    );
+
+    // Wait until all upstream nodes in the workflow have executed
+    const allUpstreamDone = incomingConnections.every(
+      (connection) =>
+        !nodeMap.has(connection.fromNodeId) ||
+        executedNodes.has(connection.fromNodeId),
+    );
+    if (!allUpstreamDone) {
+      return;
+    }
+
     const executor = executorRegistry[node.type];
     if (!executor) {
       const err = new Error(`No executor found for node type: ${node.type}`);
@@ -54,10 +70,6 @@ export const executeWorkflow = async (workflowId: string) => {
       throw err;
     }
 
-    // Collect incoming inputs passed to this node
-    const incomingConnections = workflow.connections.filter(
-      (connection) => connection.toNodeId === node.id,
-    );
     const incomingInputs: Record<string, any> = {};
     for (const connection of incomingConnections) {
       if (context.results[connection.fromNodeId] !== undefined) {
@@ -105,6 +117,20 @@ export const executeWorkflow = async (workflowId: string) => {
       }
     } catch (error: any) {
       const errMsg = error instanceof Error ? error.message : "Node execution failed";
+      const currentData = (node.data as Record<string, any>) || {};
+      await prisma.node
+        .update({
+          where: { id: node.id },
+          data: {
+            data: {
+              ...currentData,
+              status: "error",
+              error: errMsg,
+            },
+          },
+        })
+        .catch(() => {});
+
       // Emit node error event -> frontend turns border RED
       emitToWorkflow(workflowId, "workflow:node:error", {
         workflowId,

@@ -467,6 +467,7 @@ function InnerEditorCanvas({
               values: data.values || {},
               channel: data.channel || "",
               message: data.message || "",
+              secret: data.secret || "",
             },
           };
         });
@@ -543,6 +544,8 @@ function InnerEditorCanvas({
         case NodeType.WEBHOOK_TRIGGER:
           return {
             ...base,
+            method: "POST",
+            body: {},
           };
         case NodeType.CLAUDE_EXECUTER:
           return {
@@ -1139,7 +1142,6 @@ function InnerEditorCanvas({
                       <option value="POST">POST</option>
                       <option value="PUT">PUT</option>
                       <option value="PATCH">PATCH</option>
-                      <option value="DELETE">DELETE</option>
                     </select>
                     <CaretDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
                   </div>
@@ -1186,6 +1188,86 @@ function InnerEditorCanvas({
                 )}
               </div>
             )}
+
+            {/* Webhook Trigger Settings */}
+            {selectedNode.type === NodeType.WEBHOOK_TRIGGER && (() => {
+              const defaultWebhookUrl = `${(process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/api\/?$/, "")}/api/webhooks/${workflowId}`;
+              const webhookUrlValue = selectedNodeData.url || defaultWebhookUrl;
+              return (
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs font-semibold text-gray-700">Webhook Endpoint URL</label>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="url"
+                      value={webhookUrlValue}
+                      onChange={(e) => updateSelectedNodeData({ url: e.target.value })}
+                      placeholder={defaultWebhookUrl}
+                      className="flex-1 px-3 py-2 bg-white border border-gray-200 rounded-xl text-[11px] text-gray-900 font-mono focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => navigator.clipboard.writeText(webhookUrlValue)}
+                      className="px-2.5 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-semibold rounded-xl border border-blue-200 transition-colors cursor-pointer"
+                    >
+                      Copy
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-gray-400">
+                    Send an HTTP request to this URL to trigger the workflow with its payload.
+                  </p>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs font-semibold text-gray-700">Allowed Method</label>
+                  <div className="relative">
+                    <select
+                      value={selectedNodeData.method || "POST"}
+                      onChange={(e) => updateSelectedNodeData({ method: e.target.value })}
+                      className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 appearance-none pr-8 cursor-pointer"
+                    >
+                      <option value="POST">POST</option>
+                      <option value="GET">GET</option>
+                      <option value="PUT">PUT</option>
+                      <option value="ANY">ANY</option>
+                    </select>
+                    <CaretDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs font-semibold text-gray-700">Webhook Secret (Optional)</label>
+                  <input
+                    type="password"
+                    value={selectedNodeData.secret || ""}
+                    onChange={(e) => updateSelectedNodeData({ secret: e.target.value })}
+                    placeholder="Verified via x-webhook-secret header"
+                    className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 font-mono"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs font-semibold text-gray-700">Test Payload (JSON for manual Run)</label>
+                  <textarea
+                    rows={3}
+                    value={
+                      typeof selectedNodeData.body === "string"
+                        ? selectedNodeData.body
+                        : selectedNodeData.requestBody ||
+                          (selectedNodeData.body ? JSON.stringify(selectedNodeData.body, null, 2) : "{}")
+                    }
+                    onChange={(e) =>
+                      updateSelectedNodeData({
+                        requestBody: e.target.value,
+                        body: safeParseJson(e.target.value),
+                      })
+                    }
+                    className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 font-mono"
+                  />
+                </div>
+              </div>
+              );
+            })()}
 
             {/* Slack Notification */}
             {selectedNode.type === NodeType.SLACK_EXECUTER && (
