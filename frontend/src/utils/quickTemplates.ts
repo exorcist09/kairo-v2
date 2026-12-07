@@ -1,0 +1,283 @@
+import { CanvasConnectionPayload, CanvasNodePayload } from "@/api/workflow.api";
+import { NodeType } from "@/utils/constants";
+
+export interface QuickTemplate {
+  id: string;
+  name: string;
+  description: string;
+  buildCanvas: () => {
+    nodes: CanvasNodePayload[];
+    connections: CanvasConnectionPayload[];
+  };
+}
+
+function createId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `node-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function chainConnections(nodeIds: string[]): CanvasConnectionPayload[] {
+  const connections: CanvasConnectionPayload[] = [];
+  for (let i = 0; i < nodeIds.length - 1; i++) {
+    connections.push({
+      fromNodeId: nodeIds[i],
+      toNodeId: nodeIds[i + 1],
+      fromOutput: "main",
+      toInput: "main",
+    });
+  }
+  return connections;
+}
+
+export const QUICK_TEMPLATES: QuickTemplate[] = [
+  {
+    id: "webhook-ingestion",
+    name: "Webhook Ingestion",
+    description: "Listen for external webhooks and pipe validated payloads directly into database.",
+    buildCanvas: () => {
+      const webhookId = createId();
+      const validateId = createId();
+      const postgresId = createId();
+      const outputId = createId();
+
+      const nodes: CanvasNodePayload[] = [
+        {
+          id: webhookId,
+          name: "Webhook Trigger",
+          type: NodeType.WEBHOOK_TRIGGER,
+          position: { x: 100, y: 180 },
+          data: {
+            title: "Webhook Trigger",
+            subtitle: "Receive incoming payloads from external services",
+            category: "trigger",
+            iconName: "webhook",
+            status: "idle",
+            cost: 0,
+          },
+        },
+        {
+          id: validateId,
+          name: "Validate Payload",
+          type: NodeType.GEMINI_EXECUTER,
+          position: { x: 360, y: 180 },
+          data: {
+            title: "Validate Payload",
+            subtitle: "Gemini 1.5 Pro & Flash multimodal intelligence",
+            category: "ai",
+            iconName: "gemini",
+            status: "idle",
+            cost: 2,
+            model: "gemini-1.5-flash",
+            prompt:
+              "Validate and normalize the incoming webhook JSON payload into clean structured fields for database insertion.",
+          },
+        },
+        {
+          id: postgresId,
+          name: "PostgreSQL Database",
+          type: NodeType.POSTGRES_EXECUTER,
+          position: { x: 620, y: 180 },
+          data: {
+            title: "PostgreSQL Database",
+            subtitle: "Execute SQL queries, updates, and transactions",
+            category: "action",
+            iconName: "postgres",
+            status: "idle",
+            cost: 2,
+            query: "INSERT INTO webhook_events (payload, received_at) VALUES ($1, NOW());",
+          },
+        },
+        {
+          id: outputId,
+          name: "Output",
+          type: NodeType.OUTPUT,
+          position: { x: 880, y: 180 },
+          data: {
+            title: "Output",
+            subtitle: "Collect and return workflow final results",
+            category: "trigger",
+            iconName: "output",
+            status: "idle",
+            cost: 0,
+            outputData: null,
+          },
+        },
+      ];
+
+      return {
+        nodes,
+        connections: chainConnections([webhookId, validateId, postgresId, outputId]),
+      };
+    },
+  },
+  {
+    id: "scheduled-cron-sync",
+    name: "Scheduled Cron Sync",
+    description: "Automated recurring pipeline for snapshots, indexing, and cold storage backups.",
+    buildCanvas: () => {
+      const httpId = createId();
+      const postgresId = createId();
+      const emailId = createId();
+      const outputId = createId();
+
+      const nodes: CanvasNodePayload[] = [
+        {
+          id: httpId,
+          name: "Fetch Snapshot",
+          type: NodeType.HTTP_TRIGGER,
+          position: { x: 100, y: 180 },
+          data: {
+            title: "Fetch Snapshot",
+            subtitle: "Trigger via HTTP or make outbound REST API requests",
+            category: "trigger",
+            iconName: "http",
+            status: "idle",
+            cost: 0,
+            method: "GET",
+            url: "https://api.example.com/v1/snapshots/latest",
+            headers: {},
+            body: {},
+          },
+        },
+        {
+          id: postgresId,
+          name: "Index Snapshot",
+          type: NodeType.POSTGRES_EXECUTER,
+          position: { x: 360, y: 180 },
+          data: {
+            title: "Index Snapshot",
+            subtitle: "Execute SQL queries, updates, and transactions",
+            category: "action",
+            iconName: "postgres",
+            status: "idle",
+            cost: 2,
+            query: "INSERT INTO sync_snapshots (snapshot_data, synced_at) VALUES ($1, NOW());",
+          },
+        },
+        {
+          id: emailId,
+          name: "Backup Summary Email",
+          type: NodeType.EMAIL_EXECUTER,
+          position: { x: 620, y: 180 },
+          data: {
+            title: "Backup Summary Email",
+            subtitle: "Deliver transactional emails via SMTP",
+            category: "action",
+            iconName: "email",
+            status: "idle",
+            cost: 1,
+            from: "notifications@kairo.dev",
+            to: "ops@example.com",
+            subject: "Scheduled Cron Sync Completed",
+            body: "Snapshot indexing and cold storage backup completed successfully.",
+          },
+        },
+        {
+          id: outputId,
+          name: "Output",
+          type: NodeType.OUTPUT,
+          position: { x: 880, y: 180 },
+          data: {
+            title: "Output",
+            subtitle: "Collect and return workflow final results",
+            category: "trigger",
+            iconName: "output",
+            status: "idle",
+            cost: 0,
+            outputData: null,
+          },
+        },
+      ];
+
+      return {
+        nodes,
+        connections: chainConnections([httpId, postgresId, emailId, outputId]),
+      };
+    },
+  },
+  {
+    id: "ai-reasoning-pipeline",
+    name: "AI Reasoning Pipeline",
+    description: "Analyze incoming support logs with Kai AI and dispatch structured Slack alerts.",
+    buildCanvas: () => {
+      const inputId = createId();
+      const claudeId = createId();
+      const slackId = createId();
+      const outputId = createId();
+
+      const nodes: CanvasNodePayload[] = [
+        {
+          id: inputId,
+          name: "Support Logs Input",
+          type: NodeType.INPUT_TRIGGER,
+          position: { x: 100, y: 180 },
+          data: {
+            title: "Support Logs Input",
+            subtitle: "Provide initial text prompt or structured data",
+            category: "trigger",
+            iconName: "input",
+            status: "idle",
+            cost: 0,
+            prompt:
+              "ERROR [2026-12-07] Payment gateway timeout on checkout-service (userId: usr_9281, latency: 15200ms)",
+          },
+        },
+        {
+          id: claudeId,
+          name: "Kai AI Reasoning",
+          type: NodeType.CLAUDE_EXECUTER,
+          position: { x: 360, y: 180 },
+          data: {
+            title: "Kai AI Reasoning",
+            subtitle: "Claude 3.5 Sonnet & Haiku text reasoning",
+            category: "ai",
+            iconName: "claude",
+            status: "idle",
+            cost: 3,
+            model: "claude-3-5-sonnet-20241022",
+            prompt:
+              "Analyze the incoming support log, classify severity (P1-P3), identify root cause, and produce a concise structured alert summary.",
+          },
+        },
+        {
+          id: slackId,
+          name: "Slack Alert",
+          type: NodeType.SLACK_EXECUTER,
+          position: { x: 620, y: 180 },
+          data: {
+            title: "Slack Alert",
+            subtitle: "Post automated messages to Slack channels",
+            category: "action",
+            iconName: "slack",
+            status: "idle",
+            cost: 1,
+            channel: "#support-alerts",
+            message: "Kai AI Support Alert: {{output}}",
+          },
+        },
+        {
+          id: outputId,
+          name: "Output",
+          type: NodeType.OUTPUT,
+          position: { x: 880, y: 180 },
+          data: {
+            title: "Output",
+            subtitle: "Collect and return workflow final results",
+            category: "trigger",
+            iconName: "output",
+            status: "idle",
+            cost: 0,
+            outputData: null,
+          },
+        },
+      ];
+
+      return {
+        nodes,
+        connections: chainConnections([inputId, claudeId, slackId, outputId]),
+      };
+    },
+  },
+];
