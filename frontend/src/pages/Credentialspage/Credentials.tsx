@@ -80,7 +80,23 @@ export default function Credentials() {
   const [name, setName] = useState("");
   const [provider, setProvider] = useState("OpenAI");
   const [secretKey, setSecretKey] = useState("");
+  const [smtpHost, setSmtpHost] = useState("");
+  const [smtpPort, setSmtpPort] = useState("587");
+  const [smtpUsername, setSmtpUsername] = useState("");
+  const [smtpPassword, setSmtpPassword] = useState("");
   const [showModalSecret, setShowModalSecret] = useState(false);
+
+  const isEmailProvider = provider === "Email";
+  const isFormValid =
+    Boolean(name.trim()) &&
+    (isEmailProvider
+      ? Boolean(
+          smtpHost.trim() &&
+            smtpPort.trim() &&
+            smtpUsername.trim() &&
+            smtpPassword,
+        )
+      : Boolean(secretKey.trim()));
 
   useEffect(() => {
     fetchCredentials();
@@ -100,7 +116,16 @@ export default function Credentials() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !secretKey.trim()) return;
+    if (!isFormValid) return;
+
+    const credentialValue = isEmailProvider
+      ? JSON.stringify({
+          host: smtpHost.trim(),
+          port: Number(smtpPort) || 587,
+          username: smtpUsername.trim(),
+          password: smtpPassword,
+        })
+      : secretKey.trim();
 
     try {
       setSubmitting(true);
@@ -108,11 +133,15 @@ export default function Credentials() {
       await addCredential({
         type: provider,
         name: name.trim(),
-        value: secretKey.trim(),
+        value: credentialValue,
       });
 
       setName("");
       setSecretKey("");
+      setSmtpHost("");
+      setSmtpPort("587");
+      setSmtpUsername("");
+      setSmtpPassword("");
       setShowModalSecret(false);
       setIsModalOpen(false);
     } catch (err: any) {
@@ -354,42 +383,124 @@ export default function Credentials() {
                 />
               </div>
 
-              {/* Secret Value with Toggle Reveal */}
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold uppercase tracking-wider text-gray-700">
-                  Secret Value <span className="text-red-500">*</span>
-                </label>
-                <div className="relative">
-                  <input
-                    type={showModalSecret ? "text" : "password"}
-                    required
-                    value={secretKey}
-                    onChange={(e) => setSecretKey(e.target.value)}
-                    placeholder={currentProviderObj.placeholder}
-                    className="w-full pl-4 pr-11 py-3 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm text-gray-900 bg-white font-mono"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowModalSecret((prev) => !prev)}
-                    title={showModalSecret ? "Hide secret" : "Show secret"}
-                    aria-label={showModalSecret ? "Hide secret" : "Show secret"}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 active:text-blue-600 transition-colors cursor-pointer select-none p-1"
-                  >
-                    {showModalSecret ? (
-                      <EyeClosed
-                        weight="bold"
-                        className="w-5 h-5 text-blue-600"
+              {/* Email SMTP Fixed Fields or Secret Value */}
+              {isEmailProvider ? (
+                <div className="flex flex-col gap-3">
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="col-span-2 flex flex-col gap-1.5">
+                      <label className="text-xs font-semibold uppercase tracking-wider text-gray-700">
+                        SMTP Host <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={smtpHost}
+                        onChange={(e) => setSmtpHost(e.target.value)}
+                        placeholder="smtp.gmail.com"
+                        className="px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm text-gray-900 bg-white font-mono"
                       />
-                    ) : (
-                      <Eye className="w-5 h-5" />
-                    )}
-                  </button>
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-xs font-semibold uppercase tracking-wider text-gray-700">
+                        Port <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        required
+                        value={smtpPort}
+                        onChange={(e) => setSmtpPort(e.target.value)}
+                        placeholder="587"
+                        className="px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm text-gray-900 bg-white font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-xs font-semibold uppercase tracking-wider text-gray-700">
+                      Username / Email <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={smtpUsername}
+                      onChange={(e) => setSmtpUsername(e.target.value)}
+                      placeholder="you@gmail.com"
+                      className="px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm text-gray-900 bg-white font-mono"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-xs font-semibold uppercase tracking-wider text-gray-700">
+                      Password / App Password <span className="text-red-500">*</span>
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showModalSecret ? "text" : "password"}
+                        required
+                        value={smtpPassword}
+                        onChange={(e) => setSmtpPassword(e.target.value)}
+                        placeholder="••••••••••••••••"
+                        className="w-full pl-4 pr-11 py-3 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm text-gray-900 bg-white font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowModalSecret((prev) => !prev)}
+                        title={showModalSecret ? "Hide password" : "Show password"}
+                        aria-label={showModalSecret ? "Hide password" : "Show password"}
+                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 active:text-blue-600 transition-colors cursor-pointer select-none p-1"
+                      >
+                        {showModalSecret ? (
+                          <EyeClosed
+                            weight="bold"
+                            className="w-5 h-5 text-blue-600"
+                          />
+                        ) : (
+                          <Eye className="w-5 h-5" />
+                        )}
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-gray-500">
+                      Automatically formatted as SMTP JSON and encrypted before saving.
+                    </p>
+                  </div>
                 </div>
-                <p className="text-[11px] text-gray-500">
-                  Click eye icon to toggle secret visibility. Encrypted securely
-                  before saving.
-                </p>
-              </div>
+              ) : (
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-semibold uppercase tracking-wider text-gray-700">
+                    Secret Value <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showModalSecret ? "text" : "password"}
+                      required
+                      value={secretKey}
+                      onChange={(e) => setSecretKey(e.target.value)}
+                      placeholder={currentProviderObj.placeholder}
+                      className="w-full pl-4 pr-11 py-3 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm text-gray-900 bg-white font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowModalSecret((prev) => !prev)}
+                      title={showModalSecret ? "Hide secret" : "Show secret"}
+                      aria-label={showModalSecret ? "Hide secret" : "Show secret"}
+                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 active:text-blue-600 transition-colors cursor-pointer select-none p-1"
+                    >
+                      {showModalSecret ? (
+                        <EyeClosed
+                          weight="bold"
+                          className="w-5 h-5 text-blue-600"
+                        />
+                      ) : (
+                        <Eye className="w-5 h-5" />
+                      )}
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-gray-500">
+                    Click eye icon to toggle secret visibility. Encrypted securely
+                    before saving.
+                  </p>
+                </div>
+              )}
 
               {errorMsg && (
                 <p className="text-xs text-red-600 font-semibold">{errorMsg}</p>
@@ -406,7 +517,7 @@ export default function Credentials() {
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting || !name.trim() || !secretKey.trim()}
+                  disabled={submitting || !isFormValid}
                   className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold transition-colors shadow-xs flex items-center justify-center gap-2 cursor-pointer"
                 >
                   {submitting && (
