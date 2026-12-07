@@ -150,6 +150,45 @@ export const deleteWorkflowController = async (req: Request, res: Response) => {
   }
 };
 
+// rename workflow
+export const renameWorkflowController = async (req: Request, res: Response) => {
+  try {
+    const userId = getUserId(req);
+    const workflowId = req.params.id;
+    if (!workflowId || Array.isArray(workflowId)) {
+      return res.status(400).json({
+        message: "Invalid workflow ID",
+      });
+    }
+
+    const workflowName =
+      typeof req.body?.workflowName === "string"
+        ? req.body.workflowName.trim()
+        : "";
+    if (!workflowName) {
+      return res.status(400).json({
+        message: "Workflow name is required",
+      });
+    }
+
+    const workflow = await workflowService.rename(
+      workflowId,
+      userId,
+      workflowName,
+    );
+    return res.status(200).json({
+      message: "Workflow renamed successfully",
+      workflow,
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Failed to rename workflow";
+    return res.status(message === "Workflow not found" ? 404 : 400).json({
+      message,
+    });
+  }
+};
+
 // Save workflow
 export const saveController = async (req: Request, res: Response) => {
   try {

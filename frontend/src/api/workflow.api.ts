@@ -48,6 +48,14 @@ export const getByIdWorkflow = async (id: string) => {
   return response.data;
 };
 
+export const renameWorkflow = async (id: string, workflowName: string) => {
+  const response = await axiosInstance.patch(`/workflows/${id}`, {
+    workflowName,
+  });
+
+  return response.data;
+};
+
 export const deleteWorkflow = async (id: string) => {
   const response = await axiosInstance.delete(`/workflows/${id}`);
 

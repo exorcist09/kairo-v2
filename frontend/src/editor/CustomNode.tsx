@@ -17,9 +17,11 @@ import {
   FileIcon,
   TextT,
   CaretDown,
-  Coins,
+  GitBranch,
+  GitFork,
+  Code,
 } from "@phosphor-icons/react";
-import { NodeType, NODE_CREDIT_COSTS } from "@/utils/constants";
+import { NodeType } from "@/utils/constants";
 
 export interface WorkflowNodeData {
   title: string;
@@ -60,8 +62,13 @@ export interface WorkflowNodeData {
   outputData?: any;
   textValue?: string;
   emailAddress?: string;
+  condition?: string;
+  expression?: string;
+  cases?: string[];
+  code?: string;
 
   status?: "idle" | "running" | "success" | "error";
+  error?: string;
   isCompletedWorkflow?: boolean;
   onDelete?: (id: string) => void;
   onExecute?: (id: string) => void;
@@ -96,6 +103,12 @@ const ICON_MAP: Record<string, any> = {
   input_trigger: TextT,
   google_form: FileIcon,
   google_form_executer: FileIcon,
+  if_else: GitBranch,
+  if_else_executer: GitBranch,
+  switch: GitFork,
+  switch_executer: GitFork,
+  code: Code,
+  code_executer: Code,
 };
 
 export function formatCleanOutput(outputData: any): string {
@@ -174,16 +187,16 @@ function CustomNode({ id, data, selected }: any) {
   const isBrowser =
     iconKey === "browser" || nodeData.type === NodeType.BROWSER_TRIGGER;
 
+  const isLogic =
+    nodeData.category === "logic" ||
+    nodeData.type === NodeType.IF_ELSE_EXECUTER ||
+    nodeData.type === NodeType.SWITCH_EXECUTER ||
+    nodeData.type === NodeType.CODE_EXECUTER;
+
   const isAI =
     nodeData.type === NodeType.CLAUDE_EXECUTER ||
     nodeData.type === NodeType.OPENAI_EXECUTER ||
     nodeData.type === NodeType.GEMINI_EXECUTER;
-
-  const nodeTypeKey = String(nodeData.nodeType || nodeData.type || "").toUpperCase();
-  const nodeCost =
-    typeof (nodeData as any).cost === "number"
-      ? (nodeData as any).cost
-      : NODE_CREDIT_COSTS[nodeTypeKey] ?? 0;
 
   // Node border colors matching user requirements:
   // - Currently running: GREEN (border-emerald-500)
@@ -192,18 +205,18 @@ function CustomNode({ id, data, selected }: any) {
   // - Idle: default (border-gray-200)
   const borderClass =
     status === "running"
-      ? "border-2 border-emerald-500 ring-2 ring-emerald-500/20 animate-pulse"
+      ? "border-2 border-emerald-500 bg-emerald-50/70 ring-4 ring-emerald-500/25 shadow-md shadow-emerald-500/10"
       : status === "success"
-        ? "border-2 border-gray-400"
+        ? "border-2 border-gray-400 bg-white"
         : status === "error"
-          ? "border-2 border-red-500 ring-2 ring-red-500/20"
+          ? "border-2 border-red-500 bg-white ring-2 ring-red-500/20"
           : selected
-            ? "border-2 border-blue-600 ring-2 ring-blue-500/20"
-            : "border border-gray-200 hover:border-gray-300";
+            ? "border-2 border-blue-600 bg-white ring-2 ring-blue-500/20"
+            : "border border-gray-200 bg-white hover:border-gray-300";
 
   return (
     <div
-      className={`relative group w-[185px] rounded-xl bg-white transition-all duration-200 select-none shadow-xs ${borderClass}`}
+      className={`relative group w-[185px] rounded-xl transition-all duration-200 select-none shadow-xs ${borderClass}`}
     >
       {/* Input Handle (Left) */}
       <Handle
@@ -218,18 +231,17 @@ function CustomNode({ id, data, selected }: any) {
         {/* Top row: icon | status tag | setting | delete */}
         <div className="flex items-center justify-between gap-1 pb-1.5 border-b border-gray-100">
           <div className="flex items-center gap-1.5 min-w-0">
-            <div className="w-5 h-5 rounded-md bg-blue-50/70 text-blue-700 border border-blue-200/60 flex items-center justify-center flex-shrink-0">
+            <div
+              className={`w-5 h-5 rounded-md border flex items-center justify-center flex-shrink-0 ${
+                isLogic
+                  ? "bg-emerald-50/70 text-emerald-700 border-emerald-200/60"
+                  : "bg-blue-50/70 text-blue-700 border-blue-200/60"
+              }`}
+            >
               <IconComponent weight="duotone" className="w-3 h-3" />
             </div>
-            <span
-              className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-[9px] font-semibold"
-              title={`${nodeCost} credits`}
-            >
-              <Coins weight="duotone" className="w-2.5 h-2.5 text-emerald-600" />
-              <span>{nodeCost}</span>
-            </span>
             {status === "running" && (
-              <span className="text-[9px] font-bold text-emerald-600 bg-emerald-50 px-1 rounded animate-pulse">
+              <span className="text-[9px] font-bold text-white bg-emerald-500 px-1.5 py-0.5 rounded animate-pulse">
                 Running
               </span>
             )}
@@ -365,6 +377,75 @@ function CustomNode({ id, data, selected }: any) {
             </div>
           )}
 
+          {/* If / Else: Condition & 2 output branches */}
+          {nodeData.type === NodeType.IF_ELSE_EXECUTER && (
+            <div className="mt-1 flex flex-col gap-1">
+              <div className="text-[9px] font-mono text-gray-600 bg-gray-50 p-1 rounded border border-gray-200 truncate">
+                {nodeData.condition || "{{input.value}} === true"}
+              </div>
+              <div className="flex flex-col gap-1 pt-0.5">
+                {[
+                  { id: "if", label: "If", dot: "bg-emerald-500" },
+                  { id: "else", label: "Else", dot: "bg-red-500" },
+                ].map((branch) => (
+                  <div key={branch.id} className="relative flex items-center justify-end gap-1 pr-1">
+                    <span className={`w-1.5 h-1.5 rounded-full ${branch.dot}`} />
+                    <span className="text-[9px] font-semibold text-gray-600">{branch.label}</span>
+                    <Handle
+                      type="source"
+                      position={Position.Right}
+                      id={branch.id}
+                      className="!w-2 !h-2 !bg-emerald-600 !-right-3.5 hover:!scale-125 transition-transform"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Switch: Expression & multiple case branches */}
+          {nodeData.type === NodeType.SWITCH_EXECUTER && (
+            <div className="mt-1 flex flex-col gap-1">
+              <div className="text-[9px] font-mono text-gray-600 bg-gray-50 p-1 rounded border border-gray-200 truncate">
+                {nodeData.expression || "{{input.status}}"}
+              </div>
+              <div className="flex flex-col gap-1 pt-0.5">
+                {(Array.isArray(nodeData.cases) && nodeData.cases.length > 0
+                  ? nodeData.cases
+                  : ["success", "error"]
+                ).map((caseVal, idx) => (
+                  <div key={`${caseVal}-${idx}`} className="relative flex items-center justify-end gap-1 pr-1">
+                    <span className="text-[9px] font-mono font-semibold text-gray-600 truncate max-w-[120px]">
+                      {caseVal}
+                    </span>
+                    <Handle
+                      type="source"
+                      position={Position.Right}
+                      id={`case-${idx}`}
+                      className="!w-2 !h-2 !bg-emerald-600 !-right-3.5 hover:!scale-125 transition-transform"
+                    />
+                  </div>
+                ))}
+                <div className="relative flex items-center justify-end gap-1 pr-1">
+                  <span className="text-[9px] font-semibold text-gray-400">default</span>
+                  <Handle
+                    type="source"
+                    position={Position.Right}
+                    id="default"
+                    className="!w-2 !h-2 !bg-gray-400 !-right-3.5 hover:!scale-125 transition-transform"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Code: Snippet preview */}
+          {nodeData.type === NodeType.CODE_EXECUTER && (
+            <div className="mt-1 text-[9px] font-mono text-gray-600 bg-gray-50 p-1 rounded border border-gray-200 truncate">
+              {nodeData.code || "return { result: input };"}
+            </div>
+          )}
+
           {/* Output Node: Result box displaying clean result in blue theme */}
           {isOutput && (
             <div className="mt-1">
@@ -376,16 +457,29 @@ function CustomNode({ id, data, selected }: any) {
               </div>
             </div>
           )}
+
+          {/* Failure reason */}
+          {status === "error" && nodeData.error && (
+            <div
+              title={nodeData.error}
+              className="mt-1.5 bg-red-50 border border-red-200 text-red-700 text-[9px] p-1.5 rounded-md break-words line-clamp-3 leading-snug"
+            >
+              {nodeData.error}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Output Handle (Right) */}
-      <Handle
-        type="source"
-        position={Position.Right}
-        id="main"
-        className="!w-2 !h-2 !bg-blue-600 !-right-1 hover:!scale-125 transition-transform"
-      />
+      {/* Output Handle (Right) - single handle for standard nodes */}
+      {nodeData.type !== NodeType.IF_ELSE_EXECUTER &&
+        nodeData.type !== NodeType.SWITCH_EXECUTER && (
+          <Handle
+            type="source"
+            position={Position.Right}
+            id="main"
+            className="!w-2 !h-2 !bg-blue-600 !-right-1 hover:!scale-125 transition-transform"
+          />
+        )}
     </div>
   );
 }

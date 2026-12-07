@@ -19,7 +19,7 @@ import { useProfileStore } from "@/zusstore/profile.store";
 import { getAvatarSrc } from "./AvatarSelector";
 
 const NAV_ITEMS = [
-  { name: "Home", href: "/home", icon: House },
+  { name: "Overview", href: "/home", icon: House },
   { name: "Workflows", href: "/workflows", icon: Path },
   { name: "Credentials", href: "/credentials", icon: Key },
   { name: "Billing", href: "/billing", icon: CreditCard },

@@ -362,11 +362,6 @@ export default function EditorWorker({
               <p className="text-xs text-gray-500 mt-1 flex items-center gap-2.5 flex-wrap">
                 <span>{nodes.length} nodes in pipeline</span>
                 <span>•</span>
-                <span className="flex items-center gap-1.5 text-blue-600 font-semibold bg-blue-50/70 px-2 py-0.5 rounded-md border border-blue-100">
-                  <Coins weight="bold" className="w-3.5 h-3.5" />
-                  {totalCreditsConsumed} {totalCreditsConsumed === 1 ? "credit" : "credits"} consumed
-                </span>
-                <span>•</span>
                 <span>
                   Status: <strong className="text-gray-700 uppercase font-mono">{workflowStatus}</strong>
                 </span>
@@ -374,7 +369,7 @@ export default function EditorWorker({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 self-start sm:self-auto">
+          <div className="flex items-center gap-2 ml-auto self-end sm:self-auto">
             <button
               type="button"
               onClick={() => toggleAll(true)}
@@ -389,7 +384,7 @@ export default function EditorWorker({
             >
               Collapse
             </button>
-          </div>u
+          </div>
         </div>
 
         {/* Tab & Filter Bar */}

@@ -2,8 +2,10 @@
 
 import {
   ArrowUpRight,
+  Check,
   CheckCircle,
   Clock,
+  DotsThreeVertical,
   MagnifyingGlass,
   Path,
   Pen,
@@ -37,6 +39,7 @@ export default function Workflows() {
     hasLoaded,
     fetchWorkflows,
     addWorkflow,
+    renameWorkflow,
     deleteWorkflow,
   } = useWorkflowStore();
 
@@ -45,6 +48,10 @@ export default function Workflows() {
   const [activeTab, setActiveTab] = useState<TabKey>("all");
   const [deleteTarget, setDeleteTarget] = useState<WorkflowItem | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [renaming, setRenaming] = useState(false);
 
   // Sliding tab indicator refs and state
   const tabRefs = useRef<{ [key: string]: HTMLButtonElement | null }>({});
@@ -60,6 +67,37 @@ export default function Workflows() {
     // Always fetch fresh status from backend on mount
     fetchWorkflows(true);
   }, [fetchWorkflows]);
+
+  useEffect(() => {
+    if (!openMenuId) return;
+    const close = () => setOpenMenuId(null);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openMenuId]);
+
+  const commitRename = async (id: string) => {
+    const trimmed = renameValue.trim();
+    if (!trimmed || renaming) {
+      setRenamingId(null);
+      return;
+    }
+    try {
+      setRenaming(true);
+      await renameWorkflow(id, trimmed);
+      setRenamingId(null);
+    } catch (err) {
+      console.error("Failed to rename workflow:", err);
+    } finally {
+      setRenaming(false);
+    }
+  };
 
   useEffect(() => {
     const activeEl = tabRefs.current[activeTab];
@@ -329,12 +367,48 @@ export default function Workflows() {
 
                       <div className="flex flex-col min-w-0">
                         <div className="flex items-center gap-2">
-                          <Link
-                            href={`/editor/${w.id}`}
-                            className="font-semibold text-gray-900 hover:text-blue-600 transition-colors truncate"
-                          >
-                            {w.name}
-                          </Link>
+                          {renamingId === w.id ? (
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="text"
+                                autoFocus
+                                value={renameValue}
+                                disabled={renaming}
+                                onChange={(e) => setRenameValue(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") commitRename(w.id);
+                                  if (e.key === "Escape") setRenamingId(null);
+                                }}
+                                aria-label="Rename workflow"
+                                className="px-2 py-0.5 text-sm font-semibold text-gray-900 bg-white border border-blue-400 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                              />
+                              <button
+                                type="button"
+                                disabled={renaming}
+                                onClick={() => commitRename(w.id)}
+                                aria-label="Save name"
+                                className="p-1 text-emerald-600 hover:bg-emerald-50 rounded cursor-pointer"
+                              >
+                                <Check weight="bold" className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={renaming}
+                                onClick={() => setRenamingId(null)}
+                                aria-label="Cancel rename"
+                                className="p-1 text-gray-400 hover:bg-gray-100 rounded cursor-pointer"
+                              >
+                                <X weight="bold" className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <Link
+                              href={`/editor/${w.id}`}
+                              className="font-semibold text-gray-900 hover:text-blue-600 transition-colors truncate"
+                            >
+                              {w.name}
+                            </Link>
+                          )}
                           {getStatusBadge(w.status)}
                         </div>
 
@@ -358,19 +432,59 @@ export default function Workflows() {
                         <ArrowUpRight weight="bold" className="w-3.5 h-3.5" />
                       </Link>
 
-                      {!isOngoing && !isCompleted && (
+                      <div
+                        className="relative"
+                        onMouseDown={(e) => e.stopPropagation()}
+                      >
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            setDeleteTarget(w);
+                            setOpenMenuId((prev) => (prev === w.id ? null : w.id));
                           }}
-                          title="Delete workflow"
-                          className="p-2 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                          title="Workflow actions"
+                          aria-label="Workflow actions"
+                          aria-haspopup="menu"
+                          aria-expanded={openMenuId === w.id}
+                          className="p-2 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
                         >
-                          <Trash weight="bold" className="w-4 h-4" />
+                          <DotsThreeVertical weight="bold" className="w-4 h-4" />
                         </button>
-                      )}
+
+                        {openMenuId === w.id && (
+                          <div
+                            role="menu"
+                            className="absolute right-0 mt-1.5 w-36 bg-white border border-gray-200 rounded-xl shadow-lg py-1 z-30"
+                          >
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                setRenamingId(w.id);
+                                setRenameValue(w.name);
+                              }}
+                              className="w-full px-3 py-1.5 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2 cursor-pointer"
+                            >
+                              <Pen weight="bold" className="w-3.5 h-3.5 text-gray-500" />
+                              <span>Rename</span>
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={isOngoing || isCompleted}
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                setDeleteTarget(w);
+                              }}
+                              className="w-full px-3 py-1.5 text-left text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer"
+                            >
+                              <Trash weight="bold" className="w-3.5 h-3.5" />
+                              <span>Delete</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
                 );

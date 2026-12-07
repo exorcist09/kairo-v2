@@ -12,6 +12,9 @@ import {
   SquareIcon,
   BrowsersIcon,
   FileIcon,
+  GitBranch,
+  GitFork,
+  Code,
 } from "@phosphor-icons/react";
 
 export interface SidebarNodeItem {
@@ -50,16 +53,6 @@ export const TopNodes: SidebarNodeItem[] = [
 
 export const TriggerNodes: SidebarNodeItem[] = [
   {
-    type: NodeType.BROWSER_TRIGGER,
-    title: "Browser Trigger",
-    description: "Automate Playwright headless browser navigation",
-    subtitle: "Automate Playwright headless browser navigation",
-    category: "trigger",
-    icon: Globe,
-    iconName: "browser",
-    cost: 1,
-  },
-  {
     type: NodeType.HTTP_TRIGGER,
     title: "HTTP Request",
     description: "Trigger via HTTP or make outbound REST API requests",
@@ -77,6 +70,49 @@ export const TriggerNodes: SidebarNodeItem[] = [
     category: "trigger",
     icon: WebhooksLogoIcon,
     iconName: "webhook",
+    cost: 0,
+  },
+  {
+    type: NodeType.BROWSER_TRIGGER,
+    title: "Browser Trigger",
+    description: "Automate Playwright headless browser navigation",
+    subtitle: "Automate Playwright headless browser navigation",
+    category: "trigger",
+    icon: Globe,
+    iconName: "browser",
+    cost: 1,
+  },
+];
+
+export const LogicNodes: SidebarNodeItem[] = [
+  {
+    type: NodeType.IF_ELSE_EXECUTER,
+    title: "If / Else",
+    description: "Branch workflow execution based on a condition",
+    subtitle: "Branch workflow execution based on a condition",
+    category: "logic",
+    icon: GitBranch,
+    iconName: "if_else",
+    cost: 0,
+  },
+  {
+    type: NodeType.SWITCH_EXECUTER,
+    title: "Switch",
+    description: "Route execution across multiple matching cases",
+    subtitle: "Route execution across multiple matching cases",
+    category: "logic",
+    icon: GitFork,
+    iconName: "switch",
+    cost: 0,
+  },
+  {
+    type: NodeType.CODE_EXECUTER,
+    title: "Code",
+    description: "Run custom JavaScript logic on workflow data",
+    subtitle: "Run custom JavaScript logic on workflow data",
+    category: "logic",
+    icon: Code,
+    iconName: "code",
     cost: 0,
   },
 ];

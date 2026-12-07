@@ -21,7 +21,7 @@ import {
 } from "@xyflow/react";
 import { nodeComponents } from "./node-components";
 import "@xyflow/react/dist/style.css";
-import { WorkflowNodeData } from "./CustomNode";
+import { WorkflowNodeData, formatCleanOutput } from "./CustomNode";
 import { NodePaletteItem } from "./sidebar/EditorSidebar";
 import { NodeType } from "@/utils/constants";
 import { getCredentials } from "@/api/credentials.api";
@@ -41,6 +41,7 @@ interface EditorCanvasProps {
   initialEdges?: Edge[];
   isExecuting: boolean;
   onExecutionComplete?: () => void;
+  onExecutionFailed?: (error?: string) => void;
   externalAddNodeRef?: React.MutableRefObject<
     ((item: NodePaletteItem) => void) | null
   >;
@@ -75,6 +76,7 @@ function InnerEditorCanvas({
   initialEdges = [],
   isExecuting,
   onExecutionComplete,
+  onExecutionFailed,
   externalAddNodeRef,
   externalSaveRef,
   onNodesUpdate,
@@ -117,6 +119,7 @@ function InnerEditorCanvas({
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [isDirty, setIsDirty] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
+  const [outputViewMode, setOutputViewMode] = useState<"text" | "raw">("text");
   const [credentials, setCredentials] = useState<Array<{ id: string; type: string; name: string }>>([]);
 
   // Sync nodes and edges with parent component if callback provided
@@ -181,6 +184,31 @@ function InnerEditorCanvas({
     );
   }, [isExecuting]);
 
+  // Reset node status/error when a new execution starts
+  const prevExecutingRef = useRef(false);
+  useEffect(() => {
+    if (isExecuting && !prevExecutingRef.current) {
+      setNodes((nds) =>
+        nds.map((n) => ({
+          ...n,
+          data: {
+            ...n.data,
+            status: "idle",
+            error: undefined,
+          },
+        })),
+      );
+    }
+    prevExecutingRef.current = isExecuting;
+  }, [isExecuting]);
+
+  const edgesRef = useRef(edges);
+  edgesRef.current = edges;
+  const onExecutionCompleteRef = useRef(onExecutionComplete);
+  onExecutionCompleteRef.current = onExecutionComplete;
+  const onExecutionFailedRef = useRef(onExecutionFailed);
+  onExecutionFailedRef.current = onExecutionFailed;
+
   // Real-time Socket.io Execution Feedback
   useEffect(() => {
     if (!workflowId) return;
@@ -193,7 +221,7 @@ function InnerEditorCanvas({
       setNodes((nds) =>
         nds.map((n) =>
           n.id === data.nodeId
-            ? { ...n, data: { ...n.data, status: "running" } }
+            ? { ...n, data: { ...n.data, status: "running", error: undefined } }
             : n,
         ),
       );
@@ -261,7 +289,7 @@ function InnerEditorCanvas({
               finalOutput = data.results[n.id];
             } else {
               // Find edge connecting to this output node
-              const incoming = edges.find((e) => e.target === n.id);
+              const incoming = edgesRef.current.find((e) => e.target === n.id);
               if (incoming && data.results[incoming.source] !== undefined) {
                 finalOutput = data.results[incoming.source];
               } else {
@@ -283,11 +311,11 @@ function InnerEditorCanvas({
           };
         }),
       );
-      onExecutionComplete?.();
+      onExecutionCompleteRef.current?.();
     };
 
-    const handleExecutionFailed = () => {
-      onExecutionComplete?.();
+    const handleExecutionFailed = (data: { error?: string }) => {
+      onExecutionFailedRef.current?.(data?.error);
     };
 
     socket.on("workflow:node:start", handleNodeStart);
@@ -304,7 +332,7 @@ function InnerEditorCanvas({
       socket.off("workflow:execution:failed", handleExecutionFailed);
       socket.emit("leave:workflow", workflowId);
     };
-  }, [workflowId, edges, onExecutionComplete]);
+  }, [workflowId]);
 
   // Derive selectedNode
   const selectedNode = useMemo(
@@ -562,6 +590,22 @@ function InnerEditorCanvas({
             fields: [],
             values: {},
           };
+        case NodeType.IF_ELSE_EXECUTER:
+          return {
+            ...base,
+            condition: "{{input.value}} === true",
+          };
+        case NodeType.SWITCH_EXECUTER:
+          return {
+            ...base,
+            expression: "{{input.status}}",
+            cases: ["success", "error"],
+          };
+        case NodeType.CODE_EXECUTER:
+          return {
+            ...base,
+            code: "return { result: input };",
+          };
         case NodeType.OUTPUT:
           // User requirement: No hardcoded status/ready
           return {
@@ -744,7 +788,7 @@ function InnerEditorCanvas({
           size={1.2}
         />
         <Controls
-          showFitView={false}
+          showFitView={true}
           showInteractive={false}
           className="!bg-white text-[#2563EB] !border !border-gray-200 !rounded-xl !shadow-sm overflow-hidden"
         />
@@ -1185,26 +1229,121 @@ function InnerEditorCanvas({
               </div>
             )}
 
-            {/* Output Node: Raw JSON Inspector in Drawer as requested */}
+            {/* If / Else */}
+            {selectedNode.type === NodeType.IF_ELSE_EXECUTER && (
+              <div className="flex flex-col gap-2.5">
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs font-semibold text-gray-700">Condition Expression</label>
+                  <input
+                    type="text"
+                    value={selectedNodeData.condition || ""}
+                    onChange={(e) => updateSelectedNodeData({ condition: e.target.value })}
+                    placeholder="{{input.value}} === true"
+                    className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 font-mono"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Switch */}
+            {selectedNode.type === NodeType.SWITCH_EXECUTER && (
+              <div className="flex flex-col gap-2.5">
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs font-semibold text-gray-700">Switch Expression</label>
+                  <input
+                    type="text"
+                    value={selectedNodeData.expression || ""}
+                    onChange={(e) => updateSelectedNodeData({ expression: e.target.value })}
+                    placeholder="{{input.status}}"
+                    className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 font-mono"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs font-semibold text-gray-700">Cases (comma-separated)</label>
+                  <input
+                    type="text"
+                    value={
+                      Array.isArray(selectedNodeData.cases)
+                        ? selectedNodeData.cases.join(", ")
+                        : selectedNodeData.cases || ""
+                    }
+                    onChange={(e) =>
+                      updateSelectedNodeData({
+                        cases: e.target.value.split(",").map((s) => s.trim()).filter(Boolean),
+                      })
+                    }
+                    placeholder="success, error, default"
+                    className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 font-mono"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Code */}
+            {selectedNode.type === NodeType.CODE_EXECUTER && (
+              <div className="flex flex-col gap-2.5">
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs font-semibold text-gray-700">JavaScript Code</label>
+                  <textarea
+                    rows={6}
+                    value={selectedNodeData.code || ""}
+                    onChange={(e) => updateSelectedNodeData({ code: e.target.value })}
+                    placeholder="return { result: input };"
+                    className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 font-mono"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Output Node: Answer Only / Raw Payload selector */}
             {selectedNode.type === NodeType.OUTPUT && (
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold text-gray-700 flex items-center justify-between">
-                  <span>Raw Execution Payload (JSON)</span>
-                  <span className="text-[10px] text-blue-600 font-semibold uppercase">
-                    Full Inspector
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-gray-700">
+                    {outputViewMode === "text" ? "Answer Only" : "Raw Execution Payload"}
                   </span>
-                </label>
+                  <div className="inline-flex rounded-lg bg-gray-100 p-0.5 border border-gray-200">
+                    <button
+                      type="button"
+                      onClick={() => setOutputViewMode("text")}
+                      className={`px-2 py-0.5 text-[10px] font-semibold rounded-md transition-colors cursor-pointer ${
+                        outputViewMode === "text"
+                          ? "bg-white text-blue-600 shadow-xs"
+                          : "text-gray-500 hover:text-gray-800"
+                      }`}
+                    >
+                      Text Only
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOutputViewMode("raw")}
+                      className={`px-2 py-0.5 text-[10px] font-semibold rounded-md transition-colors cursor-pointer ${
+                        outputViewMode === "raw"
+                          ? "bg-white text-blue-600 shadow-xs"
+                          : "text-gray-500 hover:text-gray-800"
+                      }`}
+                    >
+                      Raw JSON
+                    </button>
+                  </div>
+                </div>
                 <textarea
                   rows={8}
                   readOnly
                   value={
                     selectedNodeData.outputData !== null && selectedNodeData.outputData !== undefined
-                      ? typeof selectedNodeData.outputData === "string"
-                        ? selectedNodeData.outputData
-                        : JSON.stringify(selectedNodeData.outputData, null, 2)
+                      ? outputViewMode === "text"
+                        ? formatCleanOutput(selectedNodeData.outputData)
+                        : typeof selectedNodeData.outputData === "string"
+                          ? selectedNodeData.outputData
+                          : JSON.stringify(selectedNodeData.outputData, null, 2)
                       : "No output payload received yet. Run workflow to inspect data."
                   }
-                  className="px-3 py-2 bg-gray-900 text-emerald-400 font-mono text-xs border border-gray-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  className={
+                    outputViewMode === "text"
+                      ? "px-3 py-2 bg-gray-50 text-gray-900 text-xs border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 leading-relaxed"
+                      : "px-3 py-2 bg-gray-900 text-emerald-400 font-mono text-xs border border-gray-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  }
                 />
               </div>
             )}
