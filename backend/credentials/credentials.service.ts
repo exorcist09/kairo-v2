@@ -1,4 +1,10 @@
 import { prisma } from "../lib/prisma";
+import {
+  executePostgresSql,
+  inspectPostgresSchema,
+  parsePostgresCredentialValue,
+  testPostgresConnection,
+} from "../lib/postgres";
 
 export const getAll = async (userId: string) => {
   return await prisma.credential.findMany({
@@ -12,6 +18,10 @@ export const save = async (
   name: string,
   value: string,
 ) => {
+  if ((type || "").toLowerCase().includes("postgres")) {
+    parsePostgresCredentialValue(value);
+  }
+
   const saving = await prisma.credential.create({
     data: {
       type,
@@ -99,5 +109,64 @@ export const listModels = async (
   }
 
   throw new Error(`Unsupported AI provider for model listing: ${provider}`);
+};
+
+export const testPostgresPayload = async (value: string) => {
+  return await testPostgresConnection(value);
+};
+
+export const testCredentialById = async (userId: string, credentialId: string) => {
+  const credential = await prisma.credential.findFirst({
+    where: { id: credentialId, userId },
+  });
+
+  if (!credential) {
+    throw new Error("Credential not found");
+  }
+
+  const type = (credential.type || "").toLowerCase();
+  if (!type.includes("postgres") && !type.includes("sql") && !type.includes("database")) {
+    throw new Error("Connection testing is currently supported for PostgreSQL credentials");
+  }
+
+  return await testPostgresConnection(credential.value);
+};
+
+export const getPostgresSchemaById = async (
+  userId: string,
+  credentialId: string,
+) => {
+  const credential = await prisma.credential.findFirst({
+    where: { id: credentialId, userId },
+  });
+
+  if (!credential) {
+    throw new Error("Credential not found");
+  }
+
+  return await inspectPostgresSchema(credential.value);
+};
+
+export const runPostgresQueryById = async (
+  userId: string,
+  credentialId: string,
+  query: string,
+  params?: any[],
+  runInTransaction?: boolean,
+) => {
+  const credential = await prisma.credential.findFirst({
+    where: { id: credentialId, userId },
+  });
+
+  if (!credential) {
+    throw new Error("Credential not found");
+  }
+
+  return await executePostgresSql({
+    credentialValue: credential.value,
+    query,
+    params,
+    runInTransaction,
+  });
 };
 

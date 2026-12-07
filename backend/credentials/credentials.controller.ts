@@ -118,3 +118,126 @@ export const getCredentialModelsController = async (
   }
 };
 
+export const testPostgresPayloadController = async (
+  req: Request,
+  res: Response,
+) => {
+  try {
+    const userId = getUserId(req);
+    if (!userId) {
+      return res.status(400).json({ message: "User Not found" });
+    }
+
+    const { value } = req.body || {};
+    if (typeof value !== "string" || !value.trim()) {
+      return res.status(400).json({ message: "Connection value is required" });
+    }
+
+    const result = await workflowService.testPostgresPayload(value);
+    return res.status(200).json(result);
+  } catch (error) {
+    return res.status(400).json({
+      message:
+        error instanceof Error ? error.message : "Failed to connect to PostgreSQL",
+    });
+  }
+};
+
+export const testCredentialController = async (req: Request, res: Response) => {
+  try {
+    const userId = getUserId(req);
+    if (!userId) {
+      return res.status(400).json({ message: "User Not found" });
+    }
+
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    if (!id) {
+      return res.status(400).json({ message: "Credential ID is required" });
+    }
+
+    const result = await workflowService.testCredentialById(userId, id);
+    return res.status(200).json(result);
+  } catch (error) {
+    return res.status(400).json({
+      message:
+        error instanceof Error ? error.message : "Failed to test credential",
+    });
+  }
+};
+
+export const getPostgresSchemaController = async (
+  req: Request,
+  res: Response,
+) => {
+  try {
+    const userId = getUserId(req);
+    if (!userId) {
+      return res.status(400).json({ message: "User Not found" });
+    }
+
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    if (!id) {
+      return res.status(400).json({ message: "Credential ID is required" });
+    }
+
+    const schema = await workflowService.getPostgresSchemaById(userId, id);
+    return res.status(200).json(schema);
+  } catch (error) {
+    return res.status(400).json({
+      message:
+        error instanceof Error ? error.message : "Failed to inspect database schema",
+    });
+  }
+};
+
+export const runPostgresQueryController = async (
+  req: Request,
+  res: Response,
+) => {
+  try {
+    const userId = getUserId(req);
+    if (!userId) {
+      return res.status(400).json({ message: "User Not found" });
+    }
+
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    if (!id) {
+      return res.status(400).json({ message: "Credential ID is required" });
+    }
+
+    const { query, params, runInTransaction } = req.body || {};
+    if (typeof query !== "string" || !query.trim()) {
+      return res.status(400).json({ message: "SQL query is required" });
+    }
+
+    let parsedParams: any[] | undefined;
+    if (Array.isArray(params)) {
+      parsedParams = params;
+    } else if (typeof params === "string" && params.trim()) {
+      try {
+        const parsed = JSON.parse(params);
+        if (!Array.isArray(parsed)) {
+          return res.status(400).json({ message: "Parameters must be a JSON array" });
+        }
+        parsedParams = parsed;
+      } catch {
+        return res.status(400).json({ message: "Parameters must be valid JSON" });
+      }
+    }
+
+    const result = await workflowService.runPostgresQueryById(
+      userId,
+      id,
+      query,
+      parsedParams,
+      Boolean(runInTransaction),
+    );
+    return res.status(200).json(result);
+  } catch (error) {
+    return res.status(400).json({
+      message:
+        error instanceof Error ? error.message : "Failed to execute SQL query",
+    });
+  }
+};
+

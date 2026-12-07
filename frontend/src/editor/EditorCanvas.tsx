@@ -24,7 +24,15 @@ import "@xyflow/react/dist/style.css";
 import { WorkflowNodeData, formatCleanOutput } from "./CustomNode";
 import { NodePaletteItem } from "./sidebar/EditorSidebar";
 import { NodeType } from "@/utils/constants";
-import { getCredentials, getCredentialModels } from "@/api/credentials.api";
+import {
+  getCredentials,
+  getCredentialModels,
+  testCredentialConnection,
+  getPostgresSchema,
+  runPostgresTestQuery,
+  type PostgresSchemaResponse,
+  type PostgresQueryResult,
+} from "@/api/credentials.api";
 import { getSocket } from "@/lib/socket";
 import {
   X,
@@ -32,6 +40,11 @@ import {
   FloppyDiskBackIcon,
   CaretDown,
   Key,
+  CheckCircle,
+  WarningCircle,
+  Play,
+  Table,
+  ArrowsClockwise,
 } from "@phosphor-icons/react";
 
 interface EditorCanvasProps {
@@ -124,28 +137,50 @@ function InnerEditorCanvas({
   const [fetchedModels, setFetchedModels] = useState<Record<string, Array<{ value: string; label: string }>>>({});
   const [modelsLoading, setModelsLoading] = useState(false);
   const [modelsError, setModelsError] = useState<string | null>(null);
+  const [pgConnStatus, setPgConnStatus] = useState<{
+    loading: boolean;
+    ok?: boolean;
+    message?: string;
+  }>({ loading: false });
+  const [pgSchemaState, setPgSchemaState] = useState<{
+    loading: boolean;
+    expanded: boolean;
+    data?: PostgresSchemaResponse;
+    error?: string;
+  }>({ loading: false, expanded: false });
+  const [pgQueryPreview, setPgQueryPreview] = useState<{
+    loading: boolean;
+    result?: PostgresQueryResult;
+    error?: string;
+  }>({ loading: false });
 
   // Sync nodes and edges with parent component if callback provided
   useEffect(() => {
     onNodesUpdate?.(nodes, edges);
   }, [nodes, edges, onNodesUpdate]);
 
-  // Fetch available credentials
-  useEffect(() => {
-    let mounted = true;
-    getCredentials()
-      .then((res) => {
-        if (mounted && res?.credentials) {
-          setCredentials(res.credentials);
-        }
-      })
-      .catch((err) => {
-        console.warn("Failed to load user credentials for editor:", err);
-      });
-    return () => {
-      mounted = false;
-    };
+  const loadCredentials = useCallback(async () => {
+    try {
+      const res = await getCredentials();
+      if (res?.credentials) {
+        setCredentials(res.credentials);
+      }
+    } catch (err) {
+      console.warn("Failed to load user credentials for editor:", err);
+    }
   }, []);
+
+  // Fetch available credentials on mount and when window regains focus
+  useEffect(() => {
+    loadCredentials();
+    const onFocus = () => {
+      loadCredentials();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [loadCredentials]);
 
   // Sync initial nodes/edges when loaded
   useEffect(() => {
@@ -234,17 +269,12 @@ function InnerEditorCanvas({
       setNodes((nds) => {
         return nds.map((n) => {
           if (n.id === data.nodeId) {
-            const isOutputNode =
-              n.type === NodeType.OUTPUT ||
-              (n.data as any)?.iconName === "output" ||
-              (n.data as any)?.iconName === "diamond";
-
             return {
               ...n,
               data: {
                 ...n.data,
                 status: "success",
-                ...(isOutputNode && { outputData: data.result }),
+                outputData: data.result,
               },
             };
           }
@@ -350,6 +380,13 @@ function InnerEditorCanvas({
   // Fetch live models from provider API when an AI node has a credential selected
   const selectedCredentialId = selectedNodeData?.credentialId;
   const selectedNodeType = selectedNode?.type;
+
+  // Reset Postgres inspector state when switching node or credential
+  useEffect(() => {
+    setPgConnStatus({ loading: false });
+    setPgSchemaState({ loading: false, expanded: false });
+    setPgQueryPreview({ loading: false });
+  }, [selectedNodeId, selectedCredentialId]);
   useEffect(() => {
     const isAINode =
       selectedNodeType === NodeType.CLAUDE_EXECUTER ||
@@ -502,8 +539,15 @@ function InnerEditorCanvas({
             position: node.position,
             data: {
               title: data.title || node.type || "Node",
+              originalTitle: data.originalTitle,
+              subtitle: data.subtitle,
+              description: data.description,
+              category: data.category,
+              iconName: data.iconName,
+              cost: data.cost,
               outputData: data.outputData,
               status: data.status || "idle",
+              error: data.error,
               prompt: data.prompt ?? data.textValue ?? "",
               urlForm: data.urlForm || data.browserUrl || "",
               url: data.url || data.endpointUrl || "",
@@ -514,6 +558,9 @@ function InnerEditorCanvas({
               model: data.model || "",
               temperature: typeof data.temperature === "number" ? data.temperature : 0.7,
               query: data.query || "",
+              queryMode: data.queryMode || "manual",
+              params: data.params ?? "",
+              runInTransaction: Boolean(data.runInTransaction),
               from: data.from || "",
               to: data.to || "",
               subject: data.subject || "",
@@ -524,6 +571,10 @@ function InnerEditorCanvas({
               channel: data.channel || "",
               message: data.message || "",
               secret: data.secret || "",
+              condition: data.condition,
+              expression: data.expression,
+              cases: data.cases,
+              code: data.code,
             },
           };
         });
@@ -625,7 +676,10 @@ function InnerEditorCanvas({
         case NodeType.POSTGRES_EXECUTER:
           return {
             ...base,
-            query: "SELECT id, email, created_at FROM users ORDER BY created_at DESC LIMIT 5;",
+            queryMode: "manual",
+            query: "SELECT id, email, created_at FROM users ORDER BY created_at DESC LIMIT 10;",
+            params: "",
+            runInTransaction: false,
           };
         case NodeType.EMAIL_EXECUTER:
           return {
@@ -801,7 +855,16 @@ function InnerEditorCanvas({
       if (type === NodeType.CLAUDE_EXECUTER) return cType.includes("claude") || cType.includes("anthropic");
       if (type === NodeType.OPENAI_EXECUTER) return cType.includes("openai") || cType.includes("gpt");
       if (type === NodeType.GEMINI_EXECUTER) return cType.includes("gemini") || cType.includes("google");
-      if (type === NodeType.POSTGRES_EXECUTER) return cType.includes("postgres") || cType.includes("sql") || cType.includes("database");
+      if (type === NodeType.POSTGRES_EXECUTER) {
+        return (
+          cType.includes("postgres") ||
+          cType.includes("pg") ||
+          cType.includes("sql") ||
+          cType.includes("database") ||
+          cType.includes("supabase") ||
+          cType.includes("neon")
+        );
+      }
       if (type === NodeType.EMAIL_EXECUTER) return cType.includes("email") || cType.includes("smtp");
       return true;
     });
@@ -893,13 +956,24 @@ function InnerEditorCanvas({
                     <Key className="w-3.5 h-3.5 text-blue-600" />
                     <span>Select Credential</span>
                   </label>
-                  <Link
-                    href="/credentials"
-                    target="_blank"
-                    className="text-[10px] text-blue-600 hover:underline font-medium"
-                  >
-                    Manage Keys &rarr;
-                  </Link>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => loadCredentials()}
+                      title="Refresh credentials"
+                      aria-label="Refresh credentials"
+                      className="text-gray-400 hover:text-blue-600 transition-colors cursor-pointer"
+                    >
+                      <ArrowsClockwise className="w-3.5 h-3.5" />
+                    </button>
+                    <Link
+                      href="/credentials"
+                      target="_blank"
+                      className="text-[10px] text-blue-600 hover:underline font-medium"
+                    >
+                      Manage Keys &rarr;
+                    </Link>
+                  </div>
                 </div>
 
                 <div className="relative mt-1">
@@ -1078,26 +1152,356 @@ function InnerEditorCanvas({
             })()}
 
             {/* PostgreSQL Database Executor */}
-            {selectedNode.type === NodeType.POSTGRES_EXECUTER && (
+            {selectedNode.type === NodeType.POSTGRES_EXECUTER && (() => {
+              const queryMode =
+                selectedNodeData.queryMode ||
+                (selectedNodeData.query?.trim() ? "manual" : "manual");
+              const sqlText = selectedNodeData.query || "";
+              const paramsString =
+                typeof selectedNodeData.params === "string"
+                  ? selectedNodeData.params
+                  : Array.isArray(selectedNodeData.params)
+                    ? JSON.stringify(selectedNodeData.params)
+                    : "";
+
+              const handleTestDb = async () => {
+                if (!selectedCredentialId) return;
+                setPgConnStatus({ loading: true });
+                try {
+                  const res = await testCredentialConnection(selectedCredentialId);
+                  setPgConnStatus({
+                    loading: false,
+                    ok: true,
+                    message: `Connected to "${res.database}" (${res.latencyMs}ms)`,
+                  });
+                } catch (err: any) {
+                  setPgConnStatus({
+                    loading: false,
+                    ok: false,
+                    message: err?.response?.data?.message || err?.message || "Connection failed",
+                  });
+                }
+              };
+
+              const handleToggleSchema = async () => {
+                if (!selectedCredentialId) return;
+                if (pgSchemaState.expanded) {
+                  setPgSchemaState((prev) => ({ ...prev, expanded: false }));
+                  return;
+                }
+                setPgSchemaState({ loading: true, expanded: true });
+                try {
+                  const data = await getPostgresSchema(selectedCredentialId);
+                  setPgSchemaState({ loading: false, expanded: true, data });
+                } catch (err: any) {
+                  setPgSchemaState({
+                    loading: false,
+                    expanded: true,
+                    error: err?.response?.data?.message || err?.message || "Failed to load schema",
+                  });
+                }
+              };
+
+              const handleRunTestQuery = async () => {
+                if (!selectedCredentialId || !sqlText.trim()) return;
+                if (/\{\{\s*input(?:\.[a-zA-Z0-9_.]+)?\s*\}\}/.test(sqlText) && !paramsString.trim()) {
+                  setPgQueryPreview({
+                    loading: false,
+                    error:
+                      "Query uses {{input}} placeholders. Replace them with sample values or pass a JSON array in Parameters to test-run.",
+                  });
+                  return;
+                }
+                setPgQueryPreview({ loading: true });
+                try {
+                  let parsedParams: any[] | undefined;
+                  if (paramsString.trim()) {
+                    const parsed = JSON.parse(paramsString);
+                    if (!Array.isArray(parsed)) {
+                      throw new Error("Parameters must be a JSON array");
+                    }
+                    parsedParams = parsed;
+                  }
+                  const result = await runPostgresTestQuery(selectedCredentialId, {
+                    query: sqlText,
+                    params: parsedParams,
+                    runInTransaction: Boolean(selectedNodeData.runInTransaction),
+                  });
+                  setPgQueryPreview({ loading: false, result });
+                } catch (err: any) {
+                  setPgQueryPreview({
+                    loading: false,
+                    error:
+                      err?.response?.data?.message ||
+                      err?.message ||
+                      "Query execution failed",
+                  });
+                }
+              };
+
+              const SQL_SNIPPETS: Array<{ label: string; sql: string }> = [
+                {
+                  label: "SELECT",
+                  sql: "SELECT * FROM table_name ORDER BY id DESC LIMIT 10;",
+                },
+                {
+                  label: "INSERT",
+                  sql: "INSERT INTO table_name (payload, created_at) VALUES ($1, NOW()) RETURNING *;",
+                },
+                {
+                  label: "UPDATE",
+                  sql: "UPDATE table_name SET status = 'processed' WHERE id = {{input.id}} RETURNING *;",
+                },
+                {
+                  label: "DELETE",
+                  sql: "DELETE FROM table_name WHERE id = {{input.id}} RETURNING *;",
+                },
+              ];
+
+              return (
               <div className="flex flex-col gap-3">
+                {/* Connection Test & Schema Browser Controls */}
+                {selectedCredentialId && (
+                  <div className="flex flex-col gap-2">
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={handleTestDb}
+                        disabled={pgConnStatus.loading}
+                        className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/70 transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <CheckCircle weight="bold" className="w-3.5 h-3.5" />
+                        <span>{pgConnStatus.loading ? "Testing..." : "Test Connection"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleToggleSchema}
+                        disabled={pgSchemaState.loading}
+                        className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-gray-100 hover:bg-gray-200/70 text-gray-700 border border-gray-200 transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <Table weight="bold" className="w-3.5 h-3.5" />
+                        <span>
+                          {pgSchemaState.loading
+                            ? "Loading..."
+                            : pgSchemaState.expanded
+                              ? "Hide Tables"
+                              : "Browse Tables"}
+                        </span>
+                      </button>
+                    </div>
+
+                    {pgConnStatus.message && (
+                      <div
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium flex items-center gap-1.5 border ${
+                          pgConnStatus.ok
+                            ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                            : "bg-red-50 border-red-200 text-red-700"
+                        }`}
+                      >
+                        {pgConnStatus.ok ? (
+                          <CheckCircle weight="fill" className="w-3.5 h-3.5 shrink-0" />
+                        ) : (
+                          <WarningCircle weight="fill" className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        <span className="truncate">{pgConnStatus.message}</span>
+                      </div>
+                    )}
+
+                    {pgSchemaState.expanded && (
+                      <div className="p-2.5 rounded-xl bg-gray-50 border border-gray-200 max-h-44 overflow-y-auto flex flex-col gap-1.5">
+                        {pgSchemaState.loading ? (
+                          <span className="text-[11px] text-gray-500">Loading database tables...</span>
+                        ) : pgSchemaState.error ? (
+                          <span className="text-[11px] text-red-600">{pgSchemaState.error}</span>
+                        ) : !pgSchemaState.data?.tables?.length ? (
+                          <span className="text-[11px] text-gray-500">
+                            No user tables found in &ldquo;{pgSchemaState.data?.database}&rdquo;.
+                          </span>
+                        ) : (
+                          <>
+                            <div className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">
+                              Tables in {pgSchemaState.data.database} (click to query)
+                            </div>
+                            {pgSchemaState.data.tables.map((t) => {
+                              const qualified =
+                                t.schema === "public"
+                                  ? `"${t.name}"`
+                                  : `"${t.schema}"."${t.name}"`;
+                              return (
+                                <div
+                                  key={`${t.schema}.${t.name}`}
+                                  className="bg-white rounded-lg border border-gray-200/80 p-1.5 flex flex-col gap-1"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateSelectedNodeData({
+                                        queryMode: "manual",
+                                        query: `SELECT * FROM ${qualified} LIMIT 10;`,
+                                      })
+                                    }
+                                    className="text-left text-[11px] font-mono font-bold text-blue-700 hover:underline cursor-pointer flex items-center justify-between"
+                                  >
+                                    <span>
+                                      {t.schema === "public" ? t.name : `${t.schema}.${t.name}`}
+                                    </span>
+                                    <span className="text-[9px] font-sans text-gray-400">
+                                      {t.columns.length} cols
+                                    </span>
+                                  </button>
+                                  <div className="flex flex-wrap gap-1">
+                                    {t.columns.slice(0, 8).map((c) => (
+                                      <span
+                                        key={c.name}
+                                        title={`${c.name} (${c.dataType}${c.nullable ? ", nullable" : ""})`}
+                                        className="text-[9px] font-mono bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded"
+                                      >
+                                        {c.name}
+                                      </span>
+                                    ))}
+                                    {t.columns.length > 8 && (
+                                      <span className="text-[9px] text-gray-400">
+                                        +{t.columns.length - 8}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Query Source Selector */}
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-gray-700 flex items-center justify-between">
-                    <span>SQL Query</span>
-                    <span className="text-[10px] text-gray-400">PostgreSQL syntax</span>
-                  </label>
-                  <textarea
-                    rows={5}
-                    value={selectedNodeData.query || ""}
-                    onChange={(e) => updateSelectedNodeData({ query: e.target.value })}
-                    placeholder="SELECT * FROM users LIMIT 10;"
-                    className="px-3 py-2 bg-gray-900 text-emerald-400 border border-gray-800 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20 font-mono leading-relaxed"
-                  />
-                  <p className="text-[11px] text-gray-400 leading-tight">
-                    If left blank or chained after an AI node, the previous node&apos;s output SQL will be executed.
-                  </p>
+                  <label className="text-xs font-semibold text-gray-700">SQL Query Source</label>
+                  <div className="relative">
+                    <select
+                      value={queryMode}
+                      onChange={(e) =>
+                        updateSelectedNodeData({
+                          queryMode: e.target.value as "manual" | "auto",
+                        })
+                      }
+                      className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 appearance-none pr-8 cursor-pointer"
+                    >
+                      <option value="manual">Write SQL Query</option>
+                      <option value="auto">From previous node (AI / Upstream SQL)</option>
+                    </select>
+                    <CaretDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
+                  </div>
                 </div>
+
+                {queryMode === "auto" ? (
+                  <p className="text-[11px] text-gray-500 bg-gray-50 border border-gray-200/80 rounded-xl px-3 py-2 leading-relaxed">
+                    Executes the SQL query returned by the connected previous node. Markdown SQL code fences are stripped automatically.
+                  </p>
+                ) : (
+                  <>
+                    <div className="flex flex-col gap-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-xs font-semibold text-gray-700">SQL Query</label>
+                        <div className="flex items-center gap-1">
+                          {SQL_SNIPPETS.map((snippet) => (
+                            <button
+                              key={snippet.label}
+                              type="button"
+                              onClick={() => updateSelectedNodeData({ query: snippet.sql })}
+                              className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-gray-100 hover:bg-blue-50 text-gray-600 hover:text-blue-700 border border-gray-200 cursor-pointer transition-colors"
+                            >
+                              {snippet.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <textarea
+                        rows={5}
+                        value={sqlText}
+                        onChange={(e) => updateSelectedNodeData({ query: e.target.value })}
+                        placeholder="SELECT * FROM users LIMIT 10;"
+                        className="px-3 py-2 bg-gray-900 text-emerald-400 border border-gray-800 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20 font-mono leading-relaxed"
+                      />
+                      <p className="text-[11px] text-gray-400 leading-tight">
+                        Supports <code className="text-gray-600 font-mono">$1</code> or{" "}
+                        <code className="text-gray-600 font-mono">{"{{input}}"}</code> /{" "}
+                        <code className="text-gray-600 font-mono">{"{{input.field}}"}</code> from connected upstream nodes.
+                      </p>
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <label className="text-xs font-semibold text-gray-700">
+                        Parameters (Optional JSON Array)
+                      </label>
+                      <input
+                        type="text"
+                        value={paramsString}
+                        onChange={(e) => updateSelectedNodeData({ params: e.target.value })}
+                        placeholder='e.g. ["{{input.email}}", 42]'
+                        className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 font-mono"
+                      />
+                    </div>
+                  </>
+                )}
+
+                <label className="flex items-center gap-2 text-xs text-gray-700 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(selectedNodeData.runInTransaction)}
+                    onChange={(e) =>
+                      updateSelectedNodeData({ runInTransaction: e.target.checked })
+                    }
+                    className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  <span>Run inside transaction (BEGIN / COMMIT)</span>
+                </label>
+
+                {queryMode === "manual" && (
+                  <div className="flex flex-col gap-2">
+                    <button
+                      type="button"
+                      disabled={
+                        pgQueryPreview.loading ||
+                        !selectedCredentialId ||
+                        !sqlText.trim()
+                      }
+                      onClick={handleRunTestQuery}
+                      className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <Play weight="fill" className="w-3 h-3" />
+                      <span>
+                        {pgQueryPreview.loading ? "Running Query..." : "Run Test Query"}
+                      </span>
+                    </button>
+
+                    {pgQueryPreview.error && (
+                      <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-[11px] font-mono break-words">
+                        {pgQueryPreview.error}
+                      </div>
+                    )}
+
+                    {pgQueryPreview.result && (
+                      <div className="rounded-xl border border-gray-200 bg-gray-950 text-gray-100 overflow-hidden">
+                        <div className="px-3 py-1.5 bg-gray-900 border-b border-gray-800 flex items-center justify-between text-[10px] font-mono text-emerald-400">
+                          <span>
+                            {pgQueryPreview.result.command} • {pgQueryPreview.result.rowCount} row(s)
+                          </span>
+                          <span className="text-gray-400">{pgQueryPreview.result.durationMs}ms</span>
+                        </div>
+                        <pre className="p-2.5 text-[10px] font-mono text-gray-200 max-h-40 overflow-auto whitespace-pre-wrap break-all">
+                          {pgQueryPreview.result.rows.length > 0
+                            ? JSON.stringify(pgQueryPreview.result.rows, null, 2)
+                            : "Query succeeded with 0 returned rows."}
+                        </pre>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
-            )}
+              );
+            })()}
 
             {/* Email Executor */}
             {selectedNode.type === NodeType.EMAIL_EXECUTER && (

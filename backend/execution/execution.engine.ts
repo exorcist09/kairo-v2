@@ -27,6 +27,7 @@ export const executeWorkflow = async (workflowId: string, webhookPayload?: any) 
     results: {},
     connections: workflow.connections,
     webhookPayload,
+    userId: workflow.userId,
   };
 
   const nodeMap = new Map(workflow.nodes.map((node) => [node.id, node]));

@@ -6,6 +6,7 @@ export type ExecutionContext = {
   results: Record<string, any>;
   connections: Connection[];
   webhookPayload?: any;
+  userId?: string;
 };
 
 export type NodeExecutor = (
