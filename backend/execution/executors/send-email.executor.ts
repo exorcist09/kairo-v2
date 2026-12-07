@@ -1,5 +1,9 @@
 import nodemailer from "nodemailer";
-import type { NodeExecutor } from "./node_context.schema";
+import {
+  extractUpstreamText,
+  getUpstreamResults,
+  type NodeExecutor,
+} from "./node_context.schema";
 import type { EmailNodeData } from "./node-data.types";
 import { prisma } from "../../lib/prisma";
 
@@ -14,41 +18,15 @@ export const executeEmail: NodeExecutor = async (node, context) => {
     throw new Error("Recipient email is required");
   }
 
-  let subject = data.subject;
-  let body = data.body;
+  const upstreamResults = getUpstreamResults(node.id, context);
+  let subject = data.subject?.trim();
 
-  // If subject or body is missing, get them from the previous node
-  if (!subject || !body) {
-    const connection = context.connections.find(
-      (connection) => connection.toNodeId === node.id
+  if (!subject) {
+    const upstreamWithSubject = upstreamResults.find(
+      (res) => typeof res?.subject === "string" && res.subject.trim(),
     );
-
-    if (!connection) {
-      throw new Error(
-        "Email subject/body is missing and there is no previous node"
-      );
-    }
-
-    const previousResult = context.results[connection.fromNodeId];
-
-    if (!previousResult) {
-      throw new Error("Previous node did not return any result");
-    }
-
-    // Use subject from previous node if Email subject was not provided
-    if (!subject && typeof previousResult.subject === "string") {
-      subject = previousResult.subject;
-    }
-
-    // Use body from previous node if Email body was not provided
-    if (!body && typeof previousResult.body === "string") {
-      body = previousResult.body;
-    }
-
-    // If previous node returned { response: "..." },
-    // use response as the email body
-    if (!body && typeof previousResult.response === "string") {
-      body = previousResult.response;
+    if (upstreamWithSubject) {
+      subject = upstreamWithSubject.subject.trim();
     }
   }
 
@@ -56,8 +34,29 @@ export const executeEmail: NodeExecutor = async (node, context) => {
     throw new Error("Email subject is required");
   }
 
-  if (!body) {
-    throw new Error("Email body is required");
+  let body = "";
+  const useManualBody = data.bodyMode === "manual";
+
+  if (useManualBody) {
+    body = typeof data.body === "string" ? data.body : "";
+  } else {
+    const firstUpstream = upstreamResults[0];
+    if (typeof firstUpstream?.body === "string" && firstUpstream.body.trim()) {
+      body = firstUpstream.body;
+    } else {
+      body = extractUpstreamText(node.id, context);
+    }
+    if (!body && data.bodyMode !== "auto" && typeof data.body === "string") {
+      body = data.body;
+    }
+  }
+
+  if (!body || !body.trim()) {
+    throw new Error(
+      useManualBody
+        ? "Email body is required"
+        : "Previous node did not return any content for email body",
+    );
   }
 
   // Get user's SMTP credentials
@@ -71,20 +70,45 @@ export const executeEmail: NodeExecutor = async (node, context) => {
     throw new Error("Email credential not found");
   }
 
-  const smtp = JSON.parse(credential.value);
+  let smtp: Record<string, any>;
+  try {
+    smtp = JSON.parse(credential.value);
+  } catch {
+    throw new Error(
+      "Invalid Email credential format. Expected JSON with host, port, username, password.",
+    );
+  }
+
+  const host = smtp.host;
+  const port = Number(smtp.port) || 587;
+  const secure =
+    typeof smtp.secure === "boolean" ? smtp.secure : port === 465;
+  const user = smtp.username || smtp.user || smtp.email;
+  const pass = smtp.password || smtp.pass;
+  const fromAddress = smtp.from || user || data.from;
+
+  if (!host || !user || !pass) {
+    throw new Error(
+      "Email credential must include host, username, and password",
+    );
+  }
+
+  if (!fromAddress) {
+    throw new Error("Sender email address is missing in Email credential");
+  }
 
   const transporter = nodemailer.createTransport({
-    host: smtp.host,
-    port: smtp.port,
-    secure: smtp.port === 465,
+    host,
+    port,
+    secure,
     auth: {
-      user: smtp.username,
-      pass: smtp.password,
+      user,
+      pass,
     },
   });
 
   const info = await transporter.sendMail({
-    from: data.from,
+    from: fromAddress,
     to: data.to,
     subject,
     text: body,
@@ -92,6 +116,8 @@ export const executeEmail: NodeExecutor = async (node, context) => {
 
   return {
     messageId: info.messageId,
+    from: fromAddress,
+    to: data.to,
     accepted: info.accepted,
     rejected: info.rejected,
   };

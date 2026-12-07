@@ -514,9 +514,10 @@ function InnerEditorCanvas({
               model: data.model || "",
               temperature: typeof data.temperature === "number" ? data.temperature : 0.7,
               query: data.query || "",
-              from: data.from || "notifications@kairo.dev",
+              from: data.from || "",
               to: data.to || "",
               subject: data.subject || "",
+              bodyMode: data.bodyMode || (typeof data.body === "string" && data.body.trim() ? "manual" : "auto"),
               formUrl: data.formUrl || "",
               formId: data.formId || "",
               values: data.values || {},
@@ -629,10 +630,10 @@ function InnerEditorCanvas({
         case NodeType.EMAIL_EXECUTER:
           return {
             ...base,
-            from: "notifications@kairo.dev",
-            to: "user@example.com",
+            to: "",
             subject: "Kairo Workflow Execution Update",
-            body: "Your workflow executed successfully.",
+            bodyMode: "auto",
+            body: "",
           };
         case NodeType.SLACK_EXECUTER:
           return {
@@ -1109,17 +1110,6 @@ function InnerEditorCanvas({
             {selectedNode.type === NodeType.EMAIL_EXECUTER && (
               <div className="flex flex-col gap-2.5">
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-gray-700">From Address</label>
-                  <input
-                    type="email"
-                    value={selectedNodeData.from || ""}
-                    onChange={(e) => updateSelectedNodeData({ from: e.target.value })}
-                    placeholder="notifications@kairo.dev"
-                    className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1">
                   <label className="text-xs font-semibold text-gray-700">Recipient Email (To)</label>
                   <input
                     type="email"
@@ -1141,15 +1131,37 @@ function InnerEditorCanvas({
                   />
                 </div>
 
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-gray-700">Email Body</label>
-                  <textarea
-                    rows={3}
-                    value={typeof selectedNodeData.body === "string" ? selectedNodeData.body : ""}
-                    onChange={(e) => updateSelectedNodeData({ body: e.target.value })}
-                    placeholder="Optional: will use previous step result if left empty..."
-                    className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                  />
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-semibold text-gray-700">Email Body Source</label>
+                  <div className="relative">
+                    <select
+                      value={selectedNodeData.bodyMode || "auto"}
+                      onChange={(e) =>
+                        updateSelectedNodeData({
+                          bodyMode: e.target.value as "auto" | "manual",
+                        })
+                      }
+                      className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 appearance-none pr-8 cursor-pointer"
+                    >
+                      <option value="auto">From previous node (auto)</option>
+                      <option value="manual">Write manually</option>
+                    </select>
+                    <CaretDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
+                  </div>
+
+                  {(selectedNodeData.bodyMode || "auto") === "auto" ? (
+                    <p className="text-[11px] text-gray-500 bg-gray-50 border border-gray-200/80 rounded-xl px-3 py-2">
+                      Automatically sends the output from the connected previous node.
+                    </p>
+                  ) : (
+                    <textarea
+                      rows={4}
+                      value={typeof selectedNodeData.body === "string" ? selectedNodeData.body : ""}
+                      onChange={(e) => updateSelectedNodeData({ body: e.target.value })}
+                      placeholder="Write your email body..."
+                      className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                    />
+                  )}
                 </div>
               </div>
             )}

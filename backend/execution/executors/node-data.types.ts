@@ -38,10 +38,11 @@ export type ClaudeNodeData = {
 
 export type EmailNodeData = {
   credentialId: string;
-  from: string;
+  from?: string;
   to: string;
   subject?: string;
   body?: string;
+  bodyMode?: "auto" | "manual";
 };
 
 
