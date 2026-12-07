@@ -2,8 +2,8 @@
 
 import { useState, useRef, useEffect } from "react";
 import Image from "next/image";
-import { Plus, Coins, MagnifyingGlass, X } from "@phosphor-icons/react";
-import { SidebarNodeItem, TopNodes, TriggerNodes, ExecutionNodes } from "./SidebarNodes";
+import { Plus, MagnifyingGlass, X } from "@phosphor-icons/react";
+import { SidebarNodeItem, TopNodes, TriggerNodes, ExecutionNodes, LogicNodes } from "./SidebarNodes";
 import { NodeType } from "@/utils/constants";
 
 export type { SidebarNodeItem, SidebarNodeItem as NodePaletteItem };
@@ -43,10 +43,12 @@ export default function EditorSidebar({ onAddNode }: EditorSidebarProps) {
   const filteredTopNodes = TopNodes.filter(filterNode);
   const filteredTriggers = TriggerNodes.filter(filterNode);
   const filteredExecutions = ExecutionNodes.filter(filterNode);
+  const filteredLogic = LogicNodes.filter(filterNode);
   const hasResults =
     filteredTopNodes.length > 0 ||
     filteredTriggers.length > 0 ||
-    filteredExecutions.length > 0;
+    filteredExecutions.length > 0 ||
+    filteredLogic.length > 0;
 
   const renderNodeCard = (item: SidebarNodeItem) => {
     const IconComponent = item.icon;
@@ -54,7 +56,12 @@ export default function EditorSidebar({ onAddNode }: EditorSidebarProps) {
       item.category === "trigger" ||
       item.type === NodeType.INPUT_TRIGGER ||
       item.type === NodeType.OUTPUT;
-    const iconColor = isBlue ? "text-blue-600" : "text-purple-600";
+    const isLogic = item.category === "logic";
+    const iconColor = isBlue
+      ? "text-blue-600"
+      : isLogic
+        ? "text-emerald-600"
+        : "text-purple-600";
 
     return (
       <div
@@ -71,15 +78,9 @@ export default function EditorSidebar({ onAddNode }: EditorSidebarProps) {
           </div>
 
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <h5 className="text-xs font-bold text-gray-900 truncate group-hover:text-black transition-colors">
-                {item.title}
-              </h5>
-              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-semibold flex-shrink-0">
-                <Coins weight="duotone" className="w-3 h-3 text-emerald-600" />
-                <span>{item.cost}</span>
-              </span>
-            </div>
+            <h5 className="text-xs font-bold text-gray-900 truncate group-hover:text-black transition-colors">
+              {item.title}
+            </h5>
             <p className="text-[11px] text-gray-400 truncate mt-0.5">
               {item.description}
             </p>
@@ -139,7 +140,7 @@ export default function EditorSidebar({ onAddNode }: EditorSidebarProps) {
                 Node Library
               </span>
               <span className="text-[10px] font-semibold text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded-full">
-                {TopNodes.length + TriggerNodes.length + ExecutionNodes.length}
+                {TopNodes.length + TriggerNodes.length + ExecutionNodes.length + LogicNodes.length}
               </span>
             </div>
 
@@ -207,6 +208,18 @@ export default function EditorSidebar({ onAddNode }: EditorSidebarProps) {
                   </span>
                 </div>
                 {filteredExecutions.map(renderNodeCard)}
+              </div>
+            )}
+
+            {/* Logic & Code Nodes Section */}
+            {filteredLogic.length > 0 && (
+              <div className="flex flex-col gap-2 pt-2 border-t border-gray-100">
+                <div className="flex items-center px-1">
+                  <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
+                    Logic &amp; Code
+                  </span>
+                </div>
+                {filteredLogic.map(renderNodeCard)}
               </div>
             )}
           </>

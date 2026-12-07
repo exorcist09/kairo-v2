@@ -5,7 +5,7 @@ import Link from "next/link";
 import {
   Plus,
   Lightning,
-  Eye,
+  Bell,
   CheckCircle,
   ChartLineUp,
   Coins,
@@ -14,9 +14,9 @@ import {
   Sparkle,
   XCircle,
   Play,
-  KeyIcon,
 } from "@phosphor-icons/react";
 import CreateWorkflowModal from "../Workflowpage/components/CreateWorkflowModal";
+import AnalyticsEmptyGrid from "./components/AnalyticsEmptyGrid";
 import { saveWorkflow } from "@/api/workflow.api";
 import { useBillingStore } from "@/zusstore/billing.store";
 import { useCredentialStore } from "@/zusstore/credential.store";
@@ -135,31 +135,24 @@ export default function Home() {
 
   const currentAnalytics =
     analyticsData?.graph?.[timeFilter] || DEFAULT_ANALYTICS_DATA[timeFilter] || DEFAULT_ANALYTICS_DATA["7 Days"];
+  const isAnalyticsEmpty = (analyticsData?.cards.totalExecutions ?? 0) === 0;
 
   return (
     <div className="w-full h-full flex flex-col">
-      {/* Page Header (No subheading, nav icons restored as requested) */}
+      {/* Page Header */}
       <div className="flex items-center justify-between mb-6 flex-shrink-0">
-        <h1 className="text-2xl font-bold text-gray-900">Home</h1>
+        <h1 className="text-2xl font-bold text-gray-900">Overview</h1>
 
         <div className="flex items-center gap-3">
-          {/* Quick Nav Icons */}
-          <div className="flex items-center gap-2">
-            <Link
-              href="/credentials"
-              className="w-9 h-9 rounded-full bg-white border border-gray-200 flex items-center justify-center text-gray-600 hover:text-blue-600 hover:border-blue-200 hover:shadow-xs transition-all cursor-pointer"
-              title="Credentials & API Keys"
-            >
-              <KeyIcon className="w-4 h-4" />
-            </Link>
-            <Link
-              href="/workflows"
-              className="w-9 h-9 rounded-full bg-white border border-gray-200 flex items-center justify-center text-gray-600 hover:text-blue-600 hover:border-blue-200 hover:shadow-xs transition-all cursor-pointer"
-              title="View Workflows"
-            >
-              <Eye className="w-4 h-4" />
-            </Link>
-          </div>
+          {/* Notification Button */}
+          <Link
+            href="/notifications"
+            className="w-9 h-9 rounded-full bg-white border border-gray-200 flex items-center justify-center text-gray-600 hover:text-blue-600 hover:border-blue-200 hover:shadow-xs transition-all cursor-pointer"
+            title="Notifications"
+            aria-label="Notifications"
+          >
+            <Bell className="w-4 h-4" />
+          </Link>
 
           {/* New Workflow Button */}
           <button
@@ -312,86 +305,96 @@ export default function Home() {
                     </div>
                   </div>
 
-                  {/* Period Filter Tabs: Today | 7 Day | 30 Day */}
-                  <div className="flex items-center p-1 select-none">
-                    {[
-                      { id: "Today", label: "Today" },
-                      { id: "7 Days", label: "7 Day" },
-                      { id: "30 Days", label: "30 Day" },
-                    ].map((tab, idx, arr) => {
-                      const isActive = timeFilter === tab.id;
-                      return (
-                        <div key={tab.id} className="flex items-center">
-                          <button
-                            type="button"
-                            onClick={() => setTimeFilter(tab.id as "Today" | "7 Days" | "30 Days")}
-                            className={`px-3 py-1.5 text-xs font-semibold rounded-lg  cursor-pointer ${
-                              isActive
-                                ? "bg-blue-50 text-blue-600 shadow-2xs font-bold border border-blue-200/80"
-                                : "text-gray-500 hover:text-gray-900 hover:bg-gray-50"
-                            }`}
-                          >
-                            {tab.label}
-                          </button>
-                          {idx < arr.length - 1 && (
-                            <span className="text-gray-300 text-xs px-1 select-none pointer-events-none">|</span>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
+                  {/* Period Filter Tabs or Empty State Tag */}
+                  {isAnalyticsEmpty ? (
+                    <span className="text-xs font-medium text-gray-500 self-start sm:self-auto">
+                      Create workflow to see analytics
+                    </span>
+                  ) : (
+                    <div className="flex items-center p-1 select-none">
+                      {[
+                        { id: "Today", label: "Today" },
+                        { id: "7 Days", label: "7 Day" },
+                        { id: "30 Days", label: "30 Day" },
+                      ].map((tab, idx, arr) => {
+                        const isActive = timeFilter === tab.id;
+                        return (
+                          <div key={tab.id} className="flex items-center">
+                            <button
+                              type="button"
+                              onClick={() => setTimeFilter(tab.id as "Today" | "7 Days" | "30 Days")}
+                              className={`px-3 py-1.5 text-xs font-semibold rounded-lg  cursor-pointer ${
+                                isActive
+                                  ? "bg-blue-50 text-blue-600 shadow-2xs font-bold border border-blue-200/80"
+                                  : "text-gray-500 hover:text-gray-900 hover:bg-gray-50"
+                              }`}
+                            >
+                              {tab.label}
+                            </button>
+                            {idx < arr.length - 1 && (
+                              <span className="text-gray-300 text-xs px-1 select-none pointer-events-none">|</span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
-                {/* Area Chart Container */}
-                <div className="z-10 relative h-60 w-full flex items-end pt-4">
-                  {/* Y-axis labels */}
-                  <div className="absolute left-0 top-0 bottom-6 flex flex-col justify-between text-xs font-medium text-gray-400 w-8 select-none">
-                    {currentAnalytics.yAxis.map((val, idx) => (
-                      <span key={idx}>{val}</span>
-                    ))}
-                  </div>
+                {/* Area Chart or Interactive Empty Grid */}
+                {isAnalyticsEmpty ? (
+                  <AnalyticsEmptyGrid />
+                ) : (
+                  <div className="z-10 relative h-60 w-full flex items-end pt-4">
+                    {/* Y-axis labels */}
+                    <div className="absolute left-0 top-0 bottom-6 flex flex-col justify-between text-xs font-medium text-gray-400 w-8 select-none">
+                      {currentAnalytics.yAxis.map((val, idx) => (
+                        <span key={idx}>{val}</span>
+                      ))}
+                    </div>
 
-                  {/* Horizontal Grid lines */}
-                  <div className="absolute left-10 right-0 top-2 bottom-6 flex flex-col justify-between pointer-events-none">
-                    {currentAnalytics.yAxis.slice(0, -1).map((_, i) => (
-                      <div key={i} className="w-full border-b border-gray-100 border-dashed" />
-                    ))}
-                  </div>
+                    {/* Horizontal Grid lines */}
+                    <div className="absolute left-10 right-0 top-2 bottom-6 flex flex-col justify-between pointer-events-none">
+                      {currentAnalytics.yAxis.slice(0, -1).map((_, i) => (
+                        <div key={i} className="w-full border-b border-gray-100 border-dashed" />
+                      ))}
+                    </div>
 
-                  {/* SVG Area Chart with Gradient */}
-                  <div className="absolute left-10 right-0 top-2 bottom-6">
-                    <svg className="w-full h-full overflow-visible" preserveAspectRatio="none" viewBox="0 0 100 100">
-                      <defs>
-                        <linearGradient id="homeChartGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#2563EB" stopOpacity="0.22" />
-                          <stop offset="100%" stopColor="#2563EB" stopOpacity="0.0" />
-                        </linearGradient>
-                      </defs>
-                      <polygon
-                        points={`0,100 ${currentAnalytics.points} 100,100`}
-                        fill="url(#homeChartGrad)"
-                        className="transition-all duration-500 ease-out"
-                      />
-                      <polyline
-                        fill="none"
-                        stroke="#2563EB"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        vectorEffect="non-scaling-stroke"
-                        points={currentAnalytics.points}
-                        className="transition-all duration-500 ease-out"
-                      />
-                    </svg>
-                  </div>
+                    {/* SVG Area Chart with Gradient */}
+                    <div className="absolute left-10 right-0 top-2 bottom-6">
+                      <svg className="w-full h-full overflow-visible" preserveAspectRatio="none" viewBox="0 0 100 100">
+                        <defs>
+                          <linearGradient id="homeChartGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#2563EB" stopOpacity="0.22" />
+                            <stop offset="100%" stopColor="#2563EB" stopOpacity="0.0" />
+                          </linearGradient>
+                        </defs>
+                        <polygon
+                          points={`0,100 ${currentAnalytics.points} 100,100`}
+                          fill="url(#homeChartGrad)"
+                          className="transition-all duration-500 ease-out"
+                        />
+                        <polyline
+                          fill="none"
+                          stroke="#2563EB"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          vectorEffect="non-scaling-stroke"
+                          points={currentAnalytics.points}
+                          className="transition-all duration-500 ease-out"
+                        />
+                      </svg>
+                    </div>
 
-                  {/* X-axis labels */}
-                  <div className="absolute left-10 right-0 bottom-0 flex justify-between text-xs font-medium text-gray-400 px-2 select-none">
-                    {currentAnalytics.labels.map((lbl, idx) => (
-                      <span key={idx}>{lbl}</span>
-                    ))}
+                    {/* X-axis labels */}
+                    <div className="absolute left-10 right-0 bottom-0 flex justify-between text-xs font-medium text-gray-400 px-2 select-none">
+                      {currentAnalytics.labels.map((lbl, idx) => (
+                        <span key={idx}>{lbl}</span>
+                      ))}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             )}
 

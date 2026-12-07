@@ -562,6 +562,22 @@ function InnerEditorCanvas({
             fields: [],
             values: {},
           };
+        case NodeType.IF_ELSE_EXECUTER:
+          return {
+            ...base,
+            condition: "{{input.value}} === true",
+          };
+        case NodeType.SWITCH_EXECUTER:
+          return {
+            ...base,
+            expression: "{{input.status}}",
+            cases: ["success", "error"],
+          };
+        case NodeType.CODE_EXECUTER:
+          return {
+            ...base,
+            code: "return { result: input };",
+          };
         case NodeType.OUTPUT:
           // User requirement: No hardcoded status/ready
           return {
@@ -1180,6 +1196,72 @@ function InnerEditorCanvas({
                     onChange={(e) => updateSelectedNodeData({ formUrl: e.target.value })}
                     placeholder="https://docs.google.com/forms/d/e/.../viewform"
                     className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 font-mono"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* If / Else */}
+            {selectedNode.type === NodeType.IF_ELSE_EXECUTER && (
+              <div className="flex flex-col gap-2.5">
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs font-semibold text-gray-700">Condition Expression</label>
+                  <input
+                    type="text"
+                    value={selectedNodeData.condition || ""}
+                    onChange={(e) => updateSelectedNodeData({ condition: e.target.value })}
+                    placeholder="{{input.value}} === true"
+                    className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 font-mono"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Switch */}
+            {selectedNode.type === NodeType.SWITCH_EXECUTER && (
+              <div className="flex flex-col gap-2.5">
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs font-semibold text-gray-700">Switch Expression</label>
+                  <input
+                    type="text"
+                    value={selectedNodeData.expression || ""}
+                    onChange={(e) => updateSelectedNodeData({ expression: e.target.value })}
+                    placeholder="{{input.status}}"
+                    className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 font-mono"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs font-semibold text-gray-700">Cases (comma-separated)</label>
+                  <input
+                    type="text"
+                    value={
+                      Array.isArray(selectedNodeData.cases)
+                        ? selectedNodeData.cases.join(", ")
+                        : selectedNodeData.cases || ""
+                    }
+                    onChange={(e) =>
+                      updateSelectedNodeData({
+                        cases: e.target.value.split(",").map((s) => s.trim()).filter(Boolean),
+                      })
+                    }
+                    placeholder="success, error, default"
+                    className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 font-mono"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Code */}
+            {selectedNode.type === NodeType.CODE_EXECUTER && (
+              <div className="flex flex-col gap-2.5">
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs font-semibold text-gray-700">JavaScript Code</label>
+                  <textarea
+                    rows={6}
+                    value={selectedNodeData.code || ""}
+                    onChange={(e) => updateSelectedNodeData({ code: e.target.value })}
+                    placeholder="return { result: input };"
+                    className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 font-mono"
                   />
                 </div>
               </div>

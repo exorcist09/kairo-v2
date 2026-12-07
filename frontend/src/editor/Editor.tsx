@@ -201,9 +201,6 @@ export default function Editor({ workflowId }: EditorProps) {
         <div className="flex-1 w-full h-full flex flex-col items-center justify-center bg-gray-50/50">
           <div className="relative flex items-center justify-center mb-4">
             <div className="w-12 h-12 rounded-full border-2 border-blue-600/20 border-t-blue-600 animate-spin" />
-            <div className="w-6 h-6 rounded-full bg-blue-50 flex items-center justify-center absolute">
-              <span className="w-2 h-2 rounded-full bg-blue-600 animate-ping" />
-            </div>
           </div>
           <h3 className="text-sm font-bold text-gray-900 mb-1">
             Loading workflow canvas...
