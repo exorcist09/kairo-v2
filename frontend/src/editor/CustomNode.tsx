@@ -49,6 +49,9 @@ export interface WorkflowNodeData {
   subject?: string;
   bodyMode?: "auto" | "manual";
   query?: string;
+  queryMode?: "manual" | "auto";
+  params?: string | unknown[];
+  runInTransaction?: boolean;
   formUrl?: string;
   formId?: string;
   fields?: Array<{ questionId: string; title: string; type: string; options?: string[] }>;
@@ -142,11 +145,18 @@ export function formatCleanOutput(outputData: any): string {
   if (outputData.title && typeof outputData.title === "string") {
     return outputData.title;
   }
+  if (Array.isArray(outputData.rows)) {
+    const commandLabel = outputData.command ? ` (${outputData.command})` : "";
+    if (outputData.rows.length > 0) {
+      return (
+        `${outputData.rowCount ?? outputData.rows.length} row(s) returned${commandLabel}:\n` +
+        JSON.stringify(outputData.rows, null, 2)
+      );
+    }
+    return `SQL executed${commandLabel} — ${outputData.rowCount ?? 0} row(s) affected${outputData.query ? `\n\n${outputData.query}` : ""}`;
+  }
   if (outputData.query && typeof outputData.query === "string") {
     return `Executed SQL:\n${outputData.query}`;
-  }
-  if (Array.isArray(outputData.rows)) {
-    return `${outputData.rowCount ?? outputData.rows.length} rows returned:\n` + JSON.stringify(outputData.rows, null, 2);
   }
   if (
     outputData.result &&
@@ -428,10 +438,28 @@ function CustomNode({ id, data, selected }: any) {
             </div>
           )}
 
-          {/* PostgreSQL: Query preview */}
+          {/* PostgreSQL: Connection status, mode & query preview */}
           {nodeData.type === NodeType.POSTGRES_EXECUTER && (
-            <div className="mt-1 text-[9px] font-mono text-gray-600 bg-gray-50 p-1 rounded border border-gray-200 truncate">
-              {nodeData.query || "SELECT * FROM ..."}
+            <div className="mt-1 flex flex-col gap-0.5">
+              <div className="flex items-center justify-between text-[9px]">
+                <span className="font-semibold text-indigo-700 bg-indigo-50 px-1 rounded truncate max-w-[95px]">
+                  {nodeData.queryMode === "auto" ? "Upstream SQL" : "SQL Query"}
+                  {nodeData.runInTransaction ? " • TX" : ""}
+                </span>
+                <span className={nodeData.credentialId ? "text-emerald-600 font-medium" : "text-amber-600 font-medium"}>
+                  {nodeData.credentialId ? "✓ DB set" : "! Missing DB"}
+                </span>
+              </div>
+              <div className="text-[9px] font-mono text-gray-600 bg-gray-50 p-1 rounded border border-gray-200 truncate">
+                {nodeData.queryMode === "auto"
+                  ? "SQL from previous node"
+                  : nodeData.query || "SELECT * FROM ..."}
+              </div>
+              {status === "success" && nodeData.outputData?.rowCount !== undefined && (
+                <span className="text-[9px] text-gray-500 font-medium">
+                  {nodeData.outputData.rowCount} row(s) {nodeData.outputData.command ? `• ${nodeData.outputData.command}` : ""}
+                </span>
+              )}
             </div>
           )}
 
