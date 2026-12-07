@@ -14,7 +14,6 @@ export const NODE_CREDIT_COSTS: Record<string, number> = {
   GEMINI_EXECUTER: 2,
   POSTGRES_EXECUTER: 2,
   EMAIL_EXECUTER: 1,
-  SLACK_EXECUTER: 1,
   GOOGLE_FORM_EXECUTER: 1,
 };
 

@@ -635,12 +635,6 @@ function InnerEditorCanvas({
             bodyMode: "auto",
             body: "",
           };
-        case NodeType.SLACK_EXECUTER:
-          return {
-            ...base,
-            channel: "#general",
-            message: "Automation step executed successfully!",
-          };
         case NodeType.GOOGLE_FORM_EXECUTER:
           return {
             ...base,
@@ -809,7 +803,6 @@ function InnerEditorCanvas({
       if (type === NodeType.GEMINI_EXECUTER) return cType.includes("gemini") || cType.includes("google");
       if (type === NodeType.POSTGRES_EXECUTER) return cType.includes("postgres") || cType.includes("sql") || cType.includes("database");
       if (type === NodeType.EMAIL_EXECUTER) return cType.includes("email") || cType.includes("smtp");
-      if (type === NodeType.SLACK_EXECUTER) return cType.includes("slack");
       return true;
     });
   }, [selectedNode, credentials]);
@@ -1356,32 +1349,6 @@ function InnerEditorCanvas({
               </div>
               );
             })()}
-
-            {/* Slack Notification */}
-            {selectedNode.type === NodeType.SLACK_EXECUTER && (
-              <div className="flex flex-col gap-2.5">
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-gray-700">Channel / Webhook</label>
-                  <input
-                    type="text"
-                    value={selectedNodeData.channel || ""}
-                    onChange={(e) => updateSelectedNodeData({ channel: e.target.value })}
-                    placeholder="#general or webhook URL"
-                    className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-gray-700">Message</label>
-                  <textarea
-                    rows={3}
-                    value={selectedNodeData.message || ""}
-                    onChange={(e) => updateSelectedNodeData({ message: e.target.value })}
-                    placeholder="Enter message to post to Slack..."
-                    className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                  />
-                </div>
-              </div>
-            )}
 
             {/* Google Form */}
             {selectedNode.type === NodeType.GOOGLE_FORM_EXECUTER && (
