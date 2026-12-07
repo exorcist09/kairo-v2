@@ -11,6 +11,7 @@ import { useAnalyticsStore } from "@/zusstore/analytics.store";
 import { useBillingStore } from "@/zusstore/billing.store";
 import { Node, Edge } from "@xyflow/react";
 import { CheckCircle, WarningCircle, X } from "@phosphor-icons/react";
+import { NODE_CREDIT_COSTS } from "@/utils/constants";
 
 interface EditorProps {
   workflowId: string;
@@ -86,6 +87,12 @@ export default function Editor({ workflowId }: EditorProps) {
 
   const activeNodes = currentNodes.length > 0 ? currentNodes : initialNodes;
   const isEmpty = activeNodes.length === 0;
+  const totalCredits = activeNodes.reduce((sum, node) => {
+    const dataCost = (node.data as any)?.cost;
+    if (typeof dataCost === "number") return sum + dataCost;
+    const typeKey = String((node.data as any)?.type || node.type || "").toUpperCase();
+    return sum + (NODE_CREDIT_COSTS[typeKey] ?? 0);
+  }, 0);
 
   // Save workflow nodes & connections to backend API
   const handleSave = async () => {
@@ -203,6 +210,7 @@ export default function Editor({ workflowId }: EditorProps) {
         isExecuting={isExecuting}
         isSaving={isSaving}
         isEmpty={isEmpty}
+        totalCredits={totalCredits}
         onExecute={handleExecute}
         onStop={handleStop}
         onSave={handleSave}
