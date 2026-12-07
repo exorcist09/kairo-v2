@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import Image from "next/image";
-import { Plus, MagnifyingGlass, X } from "@phosphor-icons/react";
+import { Plus, Coins, MagnifyingGlass, X } from "@phosphor-icons/react";
 import { SidebarNodeItem, TopNodes, TriggerNodes, ExecutionNodes, LogicNodes } from "./SidebarNodes";
 import { NodeType } from "@/utils/constants";
 
@@ -78,9 +78,15 @@ export default function EditorSidebar({ onAddNode }: EditorSidebarProps) {
           </div>
 
           <div className="min-w-0 flex-1">
-            <h5 className="text-xs font-bold text-gray-900 truncate group-hover:text-black transition-colors">
-              {item.title}
-            </h5>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <h5 className="text-xs font-bold text-gray-900 truncate group-hover:text-black transition-colors">
+                {item.title}
+              </h5>
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-semibold flex-shrink-0">
+                <Coins weight="duotone" className="w-3 h-3 text-emerald-600" />
+                <span>{item.cost}</span>
+              </span>
+            </div>
             <p className="text-[11px] text-gray-400 truncate mt-0.5">
               {item.description}
             </p>

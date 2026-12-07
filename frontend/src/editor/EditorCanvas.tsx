@@ -24,7 +24,7 @@ import "@xyflow/react/dist/style.css";
 import { WorkflowNodeData, formatCleanOutput } from "./CustomNode";
 import { NodePaletteItem } from "./sidebar/EditorSidebar";
 import { NodeType } from "@/utils/constants";
-import { getCredentials } from "@/api/credentials.api";
+import { getCredentials, getCredentialModels } from "@/api/credentials.api";
 import { getSocket } from "@/lib/socket";
 import {
   X,
@@ -119,8 +119,13 @@ function InnerEditorCanvas({
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [isDirty, setIsDirty] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
+  const [isEditingDrawerTitle, setIsEditingDrawerTitle] = useState(false);
+  const [drawerTitleDraft, setDrawerTitleDraft] = useState("");
   const [outputViewMode, setOutputViewMode] = useState<"text" | "raw">("text");
   const [credentials, setCredentials] = useState<Array<{ id: string; type: string; name: string }>>([]);
+  const [fetchedModels, setFetchedModels] = useState<Record<string, Array<{ value: string; label: string }>>>({});
+  const [modelsLoading, setModelsLoading] = useState(false);
+  const [modelsError, setModelsError] = useState<string | null>(null);
 
   // Sync nodes and edges with parent component if callback provided
   useEffect(() => {
@@ -344,6 +349,58 @@ function InnerEditorCanvas({
     ? (selectedNode.data as unknown as WorkflowNodeData)
     : null;
 
+  // Fetch live models from provider API when an AI node has a credential selected
+  const selectedCredentialId = selectedNodeData?.credentialId;
+  const selectedNodeType = selectedNode?.type;
+  useEffect(() => {
+    const isAINode =
+      selectedNodeType === NodeType.CLAUDE_EXECUTER ||
+      selectedNodeType === NodeType.OPENAI_EXECUTER ||
+      selectedNodeType === NodeType.GEMINI_EXECUTER;
+
+    if (!isAINode || !selectedCredentialId) {
+      setModelsError(null);
+      return;
+    }
+
+    const providerHint =
+      selectedNodeType === NodeType.CLAUDE_EXECUTER
+        ? "CLAUDE"
+        : selectedNodeType === NodeType.OPENAI_EXECUTER
+          ? "OPENAI"
+          : "GEMINI";
+    const cacheKey = `${providerHint}:${selectedCredentialId}`;
+
+    if (fetchedModels[cacheKey]) {
+      setModelsError(null);
+      return;
+    }
+
+    let cancelled = false;
+    setModelsLoading(true);
+    setModelsError(null);
+
+    getCredentialModels(selectedCredentialId, providerHint)
+      .then((res) => {
+        if (cancelled) return;
+        const models = Array.isArray(res?.models) ? res.models : [];
+        if (models.length > 0) {
+          setFetchedModels((prev) => ({ ...prev, [cacheKey]: models }));
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setModelsError(err?.response?.data?.message || err?.message || "Failed to fetch models");
+      })
+      .finally(() => {
+        if (!cancelled) setModelsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedNodeType, selectedCredentialId, fetchedModels]);
+
   // Node deletions
   const handleDeleteNode = useCallback(
     (id: string) => {
@@ -411,6 +468,30 @@ function InnerEditorCanvas({
     [selectedNodeId],
   );
 
+  // Title change callback from node
+  const handleTitleChange = useCallback(
+    (id: string, title: string) => {
+      setNodes((nds) =>
+        nds.map((n) =>
+          n.id === id
+            ? {
+                ...n,
+                data: {
+                  ...n.data,
+                  originalTitle: (n.data as any).originalTitle || (n.data as any).title,
+                  title,
+                },
+              }
+            : n,
+        ),
+      );
+      if (selectedNodeId === id) {
+        setIsDirty(true);
+      }
+    },
+    [selectedNodeId],
+  );
+
   // Save feedback in drawer
   const handleSaveDialog = useCallback(() => {
     setIsSaved(true);
@@ -447,6 +528,7 @@ function InnerEditorCanvas({
             position: node.position,
             data: {
               title: data.title || node.type || "Node",
+              originalTitle: data.originalTitle || data.title || node.type || "Node",
               outputData: data.outputData,
               status: data.status || "idle",
               prompt: data.prompt ?? data.textValue ?? "",
@@ -459,9 +541,10 @@ function InnerEditorCanvas({
               model: data.model || "",
               temperature: typeof data.temperature === "number" ? data.temperature : 0.7,
               query: data.query || "",
-              from: data.from || "notifications@kairo.dev",
+              from: data.from || "",
               to: data.to || "",
               subject: data.subject || "",
+              bodyMode: data.bodyMode || (typeof data.body === "string" && data.body.trim() ? "manual" : "auto"),
               formUrl: data.formUrl || "",
               formId: data.formId || "",
               values: data.values || {},
@@ -495,6 +578,7 @@ function InnerEditorCanvas({
           onOpenSettings: handleOpenSettings,
           onChangeText: handleTextChange,
           onChangeMethod: handleMethodChange,
+          onChangeTitle: handleTitleChange,
         },
       })),
     );
@@ -503,6 +587,7 @@ function InnerEditorCanvas({
     handleOpenSettings,
     handleTextChange,
     handleMethodChange,
+    handleTitleChange,
   ]);
 
   // Default data factory based on NodeType
@@ -510,6 +595,7 @@ function InnerEditorCanvas({
     (item: NodePaletteItem): Partial<WorkflowNodeData> => {
       const base: Partial<WorkflowNodeData> = {
         title: item.title,
+        originalTitle: item.title,
         subtitle: item.description || item.subtitle || "",
         category: item.category,
         iconName: item.iconName || "generic",
@@ -574,16 +660,10 @@ function InnerEditorCanvas({
         case NodeType.EMAIL_EXECUTER:
           return {
             ...base,
-            from: "notifications@kairo.dev",
-            to: "user@example.com",
+            to: "",
             subject: "Kairo Workflow Execution Update",
-            body: "Your workflow executed successfully.",
-          };
-        case NodeType.SLACK_EXECUTER:
-          return {
-            ...base,
-            channel: "#general",
-            message: "Automation step executed successfully!",
+            bodyMode: "auto",
+            body: "",
           };
         case NodeType.GOOGLE_FORM_EXECUTER:
           return {
@@ -643,12 +723,13 @@ function InnerEditorCanvas({
           onOpenSettings: handleOpenSettings,
           onChangeText: handleTextChange,
           onChangeMethod: handleMethodChange,
+          onChangeTitle: handleTitleChange,
         },
       };
 
       setNodes((nds) => [...nds, newNode]);
     },
-    [nodes, getDefaultNodeData, handleDeleteNode, handleOpenSettings, handleTextChange, handleMethodChange],
+    [nodes, getDefaultNodeData, handleDeleteNode, handleOpenSettings, handleTextChange, handleMethodChange, handleTitleChange],
   );
 
   // Connect ref to sidebar click
@@ -717,6 +798,7 @@ function InnerEditorCanvas({
           onOpenSettings: handleOpenSettings,
           onChangeText: handleTextChange,
           onChangeMethod: handleMethodChange,
+          onChangeTitle: handleTitleChange,
         },
       };
 
@@ -729,6 +811,7 @@ function InnerEditorCanvas({
       handleOpenSettings,
       handleTextChange,
       handleMethodChange,
+      handleTitleChange,
     ],
   );
 
@@ -753,7 +836,6 @@ function InnerEditorCanvas({
       if (type === NodeType.GEMINI_EXECUTER) return cType.includes("gemini") || cType.includes("google");
       if (type === NodeType.POSTGRES_EXECUTER) return cType.includes("postgres") || cType.includes("sql") || cType.includes("database");
       if (type === NodeType.EMAIL_EXECUTER) return cType.includes("email") || cType.includes("smtp");
-      if (type === NodeType.SLACK_EXECUTER) return cType.includes("slack");
       return true;
     });
   }, [selectedNode, credentials]);
@@ -809,9 +891,43 @@ function InnerEditorCanvas({
           {/* Header */}
           <div className="flex items-center justify-between pb-3 border-b border-gray-100">
             <div className="flex items-center gap-2 min-w-0">
-              <h3 className="text-sm font-bold text-gray-900 truncate">
-                {selectedNodeData.title}
-              </h3>
+              {isEditingDrawerTitle ? (
+                <input
+                  type="text"
+                  autoFocus
+                  value={drawerTitleDraft}
+                  onChange={(e) => setDrawerTitleDraft(e.target.value)}
+                  onBlur={() => {
+                    const next = drawerTitleDraft.trim();
+                    if (next && next !== selectedNodeData.title) {
+                      updateSelectedNodeData({
+                        originalTitle: selectedNodeData.originalTitle || selectedNodeData.title,
+                        title: next,
+                      });
+                    }
+                    setIsEditingDrawerTitle(false);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      (e.target as HTMLInputElement).blur();
+                    } else if (e.key === "Escape") {
+                      setIsEditingDrawerTitle(false);
+                    }
+                  }}
+                  className="text-sm font-bold text-gray-900 bg-blue-50/60 border border-blue-400 rounded-lg px-2 py-0.5 focus:outline-none min-w-0 w-44"
+                />
+              ) : (
+                <h3
+                  onDoubleClick={() => {
+                    setDrawerTitleDraft(selectedNodeData.title || "");
+                    setIsEditingDrawerTitle(true);
+                  }}
+                  title="Double-click to rename"
+                  className="text-sm font-bold text-gray-900 truncate cursor-text"
+                >
+                  {selectedNodeData.title}
+                </h3>
+              )}
               <span className="text-[9px] font-semibold uppercase tracking-wider text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200/60 shrink-0">
                 {selectedNodeData.category}
               </span>
@@ -821,6 +937,7 @@ function InnerEditorCanvas({
               onClick={() => {
                 setSelectedNodeId(null);
                 setIsDirty(false);
+                setIsEditingDrawerTitle(false);
               }}
               className="p-1 rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer shrink-0 ml-2"
             >
@@ -862,22 +979,19 @@ function InnerEditorCanvas({
                     className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 appearance-none pr-8 cursor-pointer"
                   >
                     <option value="">-- Choose Credential --</option>
-                    {matchingCredentials.length > 0 ? (
-                      matchingCredentials.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name} ({c.type})
-                        </option>
-                      ))
-                    ) : (
-                      credentials.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name} ({c.type})
-                        </option>
-                      ))
-                    )}
+                    {matchingCredentials.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({c.type})
+                      </option>
+                    ))}
                   </select>
                   <CaretDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
                 </div>
+                {matchingCredentials.length === 0 && (
+                  <p className="text-[11px] text-amber-600 mt-0.5">
+                    No matching credentials found. Add one in Credentials.
+                  </p>
+                )}
                 {!selectedNodeData.credentialId && (
                   <p className="text-[11px] text-amber-600 mt-0.5">
                     Required: This executor will fail unless a valid credential is selected.
@@ -887,17 +1001,23 @@ function InnerEditorCanvas({
             )}
 
             {/* Claude Executor Settings */}
-            {selectedNode.type === NodeType.CLAUDE_EXECUTER && (
+            {selectedNode.type === NodeType.CLAUDE_EXECUTER && (() => {
+              const claudeOptions =
+                (selectedCredentialId && fetchedModels[`CLAUDE:${selectedCredentialId}`]) || CLAUDE_MODELS;
+              return (
               <div className="flex flex-col gap-3">
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-gray-700">Claude Model</label>
+                  <label className="text-xs font-semibold text-gray-700 flex items-center justify-between">
+                    <span>Claude Model</span>
+                    {modelsLoading && <span className="text-[10px] text-blue-600">Fetching from API...</span>}
+                  </label>
                   <div className="relative">
                     <select
-                      value={selectedNodeData.model || "claude-3-5-sonnet-20241022"}
+                      value={selectedNodeData.model || claudeOptions[0]?.value || "claude-3-5-sonnet-20241022"}
                       onChange={(e) => updateSelectedNodeData({ model: e.target.value })}
                       className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 appearance-none pr-8 cursor-pointer"
                     >
-                      {CLAUDE_MODELS.map((m) => (
+                      {claudeOptions.map((m) => (
                         <option key={m.value} value={m.value}>
                           {m.label}
                         </option>
@@ -905,6 +1025,7 @@ function InnerEditorCanvas({
                     </select>
                     <CaretDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
                   </div>
+                  {modelsError && <p className="text-[11px] text-red-600">{modelsError}</p>}
                 </div>
 
                 <div className="flex flex-col gap-1">
@@ -921,20 +1042,27 @@ function InnerEditorCanvas({
                   </p>
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {/* OpenAI Executor Settings */}
-            {selectedNode.type === NodeType.OPENAI_EXECUTER && (
+            {selectedNode.type === NodeType.OPENAI_EXECUTER && (() => {
+              const openaiOptions =
+                (selectedCredentialId && fetchedModels[`OPENAI:${selectedCredentialId}`]) || OPENAI_MODELS;
+              return (
               <div className="flex flex-col gap-3">
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-gray-700">OpenAI Model</label>
+                  <label className="text-xs font-semibold text-gray-700 flex items-center justify-between">
+                    <span>OpenAI Model</span>
+                    {modelsLoading && <span className="text-[10px] text-blue-600">Fetching from API...</span>}
+                  </label>
                   <div className="relative">
                     <select
-                      value={selectedNodeData.model || "gpt-4o"}
+                      value={selectedNodeData.model || openaiOptions[0]?.value || "gpt-4o"}
                       onChange={(e) => updateSelectedNodeData({ model: e.target.value })}
                       className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 appearance-none pr-8 cursor-pointer"
                     >
-                      {OPENAI_MODELS.map((m) => (
+                      {openaiOptions.map((m) => (
                         <option key={m.value} value={m.value}>
                           {m.label}
                         </option>
@@ -942,6 +1070,7 @@ function InnerEditorCanvas({
                     </select>
                     <CaretDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
                   </div>
+                  {modelsError && <p className="text-[11px] text-red-600">{modelsError}</p>}
                 </div>
 
                 <div className="flex flex-col gap-1">
@@ -971,20 +1100,27 @@ function InnerEditorCanvas({
                   />
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {/* Google Gemini Executor Settings */}
-            {selectedNode.type === NodeType.GEMINI_EXECUTER && (
+            {selectedNode.type === NodeType.GEMINI_EXECUTER && (() => {
+              const geminiOptions =
+                (selectedCredentialId && fetchedModels[`GEMINI:${selectedCredentialId}`]) || GEMINI_MODELS;
+              return (
               <div className="flex flex-col gap-3">
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-gray-700">Gemini Model</label>
+                  <label className="text-xs font-semibold text-gray-700 flex items-center justify-between">
+                    <span>Gemini Model</span>
+                    {modelsLoading && <span className="text-[10px] text-blue-600">Fetching from API...</span>}
+                  </label>
                   <div className="relative">
                     <select
-                      value={selectedNodeData.model || "gemini-1.5-flash"}
+                      value={selectedNodeData.model || geminiOptions[0]?.value || "gemini-1.5-flash"}
                       onChange={(e) => updateSelectedNodeData({ model: e.target.value })}
                       className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 appearance-none pr-8 cursor-pointer"
                     >
-                      {GEMINI_MODELS.map((m) => (
+                      {geminiOptions.map((m) => (
                         <option key={m.value} value={m.value}>
                           {m.label}
                         </option>
@@ -992,6 +1128,7 @@ function InnerEditorCanvas({
                     </select>
                     <CaretDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
                   </div>
+                  {modelsError && <p className="text-[11px] text-red-600">{modelsError}</p>}
                 </div>
 
                 <div className="flex flex-col gap-1">
@@ -1005,7 +1142,8 @@ function InnerEditorCanvas({
                   />
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {/* PostgreSQL Database Executor */}
             {selectedNode.type === NodeType.POSTGRES_EXECUTER && (
@@ -1033,17 +1171,6 @@ function InnerEditorCanvas({
             {selectedNode.type === NodeType.EMAIL_EXECUTER && (
               <div className="flex flex-col gap-2.5">
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-gray-700">From Address</label>
-                  <input
-                    type="email"
-                    value={selectedNodeData.from || ""}
-                    onChange={(e) => updateSelectedNodeData({ from: e.target.value })}
-                    placeholder="notifications@kairo.dev"
-                    className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1">
                   <label className="text-xs font-semibold text-gray-700">Recipient Email (To)</label>
                   <input
                     type="email"
@@ -1065,15 +1192,37 @@ function InnerEditorCanvas({
                   />
                 </div>
 
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-gray-700">Email Body</label>
-                  <textarea
-                    rows={3}
-                    value={typeof selectedNodeData.body === "string" ? selectedNodeData.body : ""}
-                    onChange={(e) => updateSelectedNodeData({ body: e.target.value })}
-                    placeholder="Optional: will use previous step result if left empty..."
-                    className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                  />
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-semibold text-gray-700">Email Body Source</label>
+                  <div className="relative">
+                    <select
+                      value={selectedNodeData.bodyMode || "auto"}
+                      onChange={(e) =>
+                        updateSelectedNodeData({
+                          bodyMode: e.target.value as "auto" | "manual",
+                        })
+                      }
+                      className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 appearance-none pr-8 cursor-pointer"
+                    >
+                      <option value="auto">From previous node (auto)</option>
+                      <option value="manual">Write manually</option>
+                    </select>
+                    <CaretDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
+                  </div>
+
+                  {(selectedNodeData.bodyMode || "auto") === "auto" ? (
+                    <p className="text-[11px] text-gray-500 bg-gray-50 border border-gray-200/80 rounded-xl px-3 py-2">
+                      Automatically sends the output from the connected previous node.
+                    </p>
+                  ) : (
+                    <textarea
+                      rows={4}
+                      value={typeof selectedNodeData.body === "string" ? selectedNodeData.body : ""}
+                      onChange={(e) => updateSelectedNodeData({ body: e.target.value })}
+                      placeholder="Write your email body..."
+                      className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                    />
+                  )}
                 </div>
               </div>
             )}
@@ -1268,32 +1417,6 @@ function InnerEditorCanvas({
               </div>
               );
             })()}
-
-            {/* Slack Notification */}
-            {selectedNode.type === NodeType.SLACK_EXECUTER && (
-              <div className="flex flex-col gap-2.5">
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-gray-700">Channel / Webhook</label>
-                  <input
-                    type="text"
-                    value={selectedNodeData.channel || ""}
-                    onChange={(e) => updateSelectedNodeData({ channel: e.target.value })}
-                    placeholder="#general or webhook URL"
-                    className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-gray-700">Message</label>
-                  <textarea
-                    rows={3}
-                    value={selectedNodeData.message || ""}
-                    onChange={(e) => updateSelectedNodeData({ message: e.target.value })}
-                    placeholder="Enter message to post to Slack..."
-                    className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                  />
-                </div>
-              </div>
-            )}
 
             {/* Google Form */}
             {selectedNode.type === NodeType.GOOGLE_FORM_EXECUTER && (

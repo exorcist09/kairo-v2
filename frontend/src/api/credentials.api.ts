@@ -24,3 +24,11 @@ export const deleteCredential = async (id: string) => {
   return response.data;
 };
 
+export const getCredentialModels = async (id: string, provider?: string) => {
+  const response = await axiosInstance.get(`/credentials/${id}/models`, {
+    params: provider ? { provider } : undefined,
+  });
+
+  return response.data as { models: Array<{ value: string; label: string }> };
+};
+
