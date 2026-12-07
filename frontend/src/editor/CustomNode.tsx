@@ -1,6 +1,6 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useState } from "react";
 import { Handle, Position } from "@xyflow/react";
 import {
   Lightning,
@@ -19,11 +19,13 @@ import {
   GitBranch,
   GitFork,
   Code,
+  Coins,
 } from "@phosphor-icons/react";
-import { NodeType } from "@/utils/constants";
+import { NodeType, NODE_CREDIT_COSTS } from "@/utils/constants";
 
 export interface WorkflowNodeData {
   title: string;
+  originalTitle?: string;
   subtitle: string;
   description?: string;
   category: "trigger" | "action" | "ai" | "logic";
@@ -50,7 +52,6 @@ export interface WorkflowNodeData {
   queryMode?: "manual" | "auto";
   params?: string | unknown[];
   runInTransaction?: boolean;
-  originalTitle?: string;
   formUrl?: string;
   formId?: string;
   fields?: Array<{ questionId: string; title: string; type: string; options?: string[] }>;
@@ -80,6 +81,7 @@ export interface WorkflowNodeData {
   onOpenSettings?: (id: string) => void;
   onChangeText?: (id: string, text: string) => void;
   onChangeMethod?: (id: string, method: string) => void;
+  onChangeTitle?: (id: string, title: string) => void;
 }
 
 const ICON_MAP: Record<string, any> = {
@@ -176,6 +178,8 @@ export function formatCleanOutput(outputData: any): string {
 
 function CustomNode({ id, data, selected }: any) {
   const nodeData = data as WorkflowNodeData;
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [draftTitle, setDraftTitle] = useState(nodeData.title || "");
   const iconKey = (nodeData.iconName || "").toLowerCase();
   const IconComponent =
     ICON_MAP[iconKey] ||
@@ -207,6 +211,12 @@ function CustomNode({ id, data, selected }: any) {
     nodeData.type === NodeType.CLAUDE_EXECUTER ||
     nodeData.type === NodeType.OPENAI_EXECUTER ||
     nodeData.type === NodeType.GEMINI_EXECUTER;
+
+  const nodeTypeKey = String(nodeData.nodeType || nodeData.type || "").toUpperCase();
+  const nodeCost =
+    typeof (nodeData as any).cost === "number"
+      ? (nodeData as any).cost
+      : NODE_CREDIT_COSTS[nodeTypeKey] ?? 0;
 
   // Node border colors matching user requirements:
   // - Currently running: GREEN (border-emerald-500)
@@ -250,6 +260,13 @@ function CustomNode({ id, data, selected }: any) {
             >
               <IconComponent weight="duotone" className="w-3 h-3" />
             </div>
+            <span
+              className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-[9px] font-semibold"
+              title={`${nodeCost} credits`}
+            >
+              <Coins weight="duotone" className="w-2.5 h-2.5 text-emerald-600" />
+              <span>{nodeCost}</span>
+            </span>
             {status === "running" && (
               <span className="text-[9px] font-bold text-white bg-emerald-500 px-1.5 py-0.5 rounded animate-pulse">
                 Running
@@ -302,9 +319,50 @@ function CustomNode({ id, data, selected }: any) {
 
         {/* Title & Preview info */}
         <div className="min-w-0">
-          <h4 className="text-[11px] font-bold text-gray-900 leading-tight truncate">
-            {nodeData.title}
-          </h4>
+          {isEditingTitle ? (
+            <input
+              type="text"
+              autoFocus
+              value={draftTitle}
+              onChange={(e) => setDraftTitle(e.target.value)}
+              onBlur={() => {
+                const next = draftTitle.trim();
+                if (next && next !== nodeData.title) {
+                  nodeData.onChangeTitle?.(id, next);
+                }
+                setIsEditingTitle(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  (e.target as HTMLInputElement).blur();
+                } else if (e.key === "Escape") {
+                  setDraftTitle(nodeData.title || "");
+                  setIsEditingTitle(false);
+                }
+              }}
+              onClick={(e) => e.stopPropagation()}
+              className="nodrag nowheel nopan w-full text-[11px] font-bold text-gray-900 bg-blue-50/60 border border-blue-400 rounded px-1 py-0.5 focus:outline-none"
+            />
+          ) : (
+            <div>
+              <h4
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  setDraftTitle(nodeData.title || "");
+                  setIsEditingTitle(true);
+                }}
+                title="Double-click to rename"
+                className="text-[11px] font-bold text-gray-900 leading-tight truncate cursor-text"
+              >
+                {nodeData.title}
+              </h4>
+              {nodeData.originalTitle && nodeData.originalTitle !== nodeData.title && (
+                <p className="text-[9px] text-gray-400 leading-tight truncate">
+                  {nodeData.originalTitle}
+                </p>
+              )}
+            </div>
+          )}
 
           {/* HTTP Trigger / Request: Method dropdown */}
           {isHttpRequest && (

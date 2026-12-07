@@ -132,6 +132,8 @@ function InnerEditorCanvas({
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [isDirty, setIsDirty] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
+  const [isEditingDrawerTitle, setIsEditingDrawerTitle] = useState(false);
+  const [drawerTitleDraft, setDrawerTitleDraft] = useState("");
   const [outputViewMode, setOutputViewMode] = useState<"text" | "raw">("text");
   const [credentials, setCredentials] = useState<Array<{ id: string; type: string; name: string }>>([]);
   const [fetchedModels, setFetchedModels] = useState<Record<string, Array<{ value: string; label: string }>>>({});
@@ -503,6 +505,30 @@ function InnerEditorCanvas({
     [selectedNodeId],
   );
 
+  // Title change callback from node
+  const handleTitleChange = useCallback(
+    (id: string, title: string) => {
+      setNodes((nds) =>
+        nds.map((n) =>
+          n.id === id
+            ? {
+                ...n,
+                data: {
+                  ...n.data,
+                  originalTitle: (n.data as any).originalTitle || (n.data as any).title,
+                  title,
+                },
+              }
+            : n,
+        ),
+      );
+      if (selectedNodeId === id) {
+        setIsDirty(true);
+      }
+    },
+    [selectedNodeId],
+  );
+
   // Save feedback in drawer
   const handleSaveDialog = useCallback(() => {
     setIsSaved(true);
@@ -539,7 +565,7 @@ function InnerEditorCanvas({
             position: node.position,
             data: {
               title: data.title || node.type || "Node",
-              originalTitle: data.originalTitle,
+              originalTitle: data.originalTitle || data.title || node.type || "Node",
               subtitle: data.subtitle,
               description: data.description,
               category: data.category,
@@ -602,6 +628,7 @@ function InnerEditorCanvas({
           onOpenSettings: handleOpenSettings,
           onChangeText: handleTextChange,
           onChangeMethod: handleMethodChange,
+          onChangeTitle: handleTitleChange,
         },
       })),
     );
@@ -610,6 +637,7 @@ function InnerEditorCanvas({
     handleOpenSettings,
     handleTextChange,
     handleMethodChange,
+    handleTitleChange,
   ]);
 
   // Default data factory based on NodeType
@@ -617,6 +645,7 @@ function InnerEditorCanvas({
     (item: NodePaletteItem): Partial<WorkflowNodeData> => {
       const base: Partial<WorkflowNodeData> = {
         title: item.title,
+        originalTitle: item.title,
         subtitle: item.description || item.subtitle || "",
         category: item.category,
         iconName: item.iconName || "generic",
@@ -747,12 +776,13 @@ function InnerEditorCanvas({
           onOpenSettings: handleOpenSettings,
           onChangeText: handleTextChange,
           onChangeMethod: handleMethodChange,
+          onChangeTitle: handleTitleChange,
         },
       };
 
       setNodes((nds) => [...nds, newNode]);
     },
-    [nodes, getDefaultNodeData, handleDeleteNode, handleOpenSettings, handleTextChange, handleMethodChange],
+    [nodes, getDefaultNodeData, handleDeleteNode, handleOpenSettings, handleTextChange, handleMethodChange, handleTitleChange],
   );
 
   // Connect ref to sidebar click
@@ -821,6 +851,7 @@ function InnerEditorCanvas({
           onOpenSettings: handleOpenSettings,
           onChangeText: handleTextChange,
           onChangeMethod: handleMethodChange,
+          onChangeTitle: handleTitleChange,
         },
       };
 
@@ -833,6 +864,7 @@ function InnerEditorCanvas({
       handleOpenSettings,
       handleTextChange,
       handleMethodChange,
+      handleTitleChange,
     ],
   );
 
@@ -921,9 +953,43 @@ function InnerEditorCanvas({
           {/* Header */}
           <div className="flex items-center justify-between pb-3 border-b border-gray-100">
             <div className="flex items-center gap-2 min-w-0">
-              <h3 className="text-sm font-bold text-gray-900 truncate">
-                {selectedNodeData.title}
-              </h3>
+              {isEditingDrawerTitle ? (
+                <input
+                  type="text"
+                  autoFocus
+                  value={drawerTitleDraft}
+                  onChange={(e) => setDrawerTitleDraft(e.target.value)}
+                  onBlur={() => {
+                    const next = drawerTitleDraft.trim();
+                    if (next && next !== selectedNodeData.title) {
+                      updateSelectedNodeData({
+                        originalTitle: selectedNodeData.originalTitle || selectedNodeData.title,
+                        title: next,
+                      });
+                    }
+                    setIsEditingDrawerTitle(false);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      (e.target as HTMLInputElement).blur();
+                    } else if (e.key === "Escape") {
+                      setIsEditingDrawerTitle(false);
+                    }
+                  }}
+                  className="text-sm font-bold text-gray-900 bg-blue-50/60 border border-blue-400 rounded-lg px-2 py-0.5 focus:outline-none min-w-0 w-44"
+                />
+              ) : (
+                <h3
+                  onDoubleClick={() => {
+                    setDrawerTitleDraft(selectedNodeData.title || "");
+                    setIsEditingDrawerTitle(true);
+                  }}
+                  title="Double-click to rename"
+                  className="text-sm font-bold text-gray-900 truncate cursor-text"
+                >
+                  {selectedNodeData.title}
+                </h3>
+              )}
               <span className="text-[9px] font-semibold uppercase tracking-wider text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200/60 shrink-0">
                 {selectedNodeData.category}
               </span>
@@ -933,6 +999,7 @@ function InnerEditorCanvas({
               onClick={() => {
                 setSelectedNodeId(null);
                 setIsDirty(false);
+                setIsEditingDrawerTitle(false);
               }}
               className="p-1 rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer shrink-0 ml-2"
             >

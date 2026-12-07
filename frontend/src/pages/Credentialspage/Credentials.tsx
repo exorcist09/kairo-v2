@@ -39,17 +39,11 @@ const PROVIDER_OPTIONS = [
     label: "Google Gemini",
     placeholder: "AIzaSy••••••••••••••••",
   },
-  { value: "Slack", label: "Slack Bot", placeholder: "xoxb-••••••••••••••••" },
   { value: "Email", label: "Email (SMTP JSON)", placeholder: '{"host":"smtp.mail.com","port":587,"username":"user","password":"pwd"}' },
   {
     value: "PostgreSQL",
     label: "PostgreSQL Database",
     placeholder: "postgresql://postgres:password@localhost:5432/app",
-  },
-  {
-    value: "Google Form",
-    label: "Google Form",
-    placeholder: "1FAIpQLSc••••••••••••••••",
   },
 ];
 

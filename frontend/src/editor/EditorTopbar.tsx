@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   FloppyDiskBackIcon,
   CircleNotch,
+  Coins,
 } from "@phosphor-icons/react";
 
 interface EditorTopbarProps {
@@ -17,6 +18,7 @@ interface EditorTopbarProps {
   isExecuting: boolean;
   isSaving?: boolean;
   isEmpty?: boolean;
+  totalCredits?: number;
   onExecute: () => void;
   onStop: () => void;
   onSave?: () => void;
@@ -30,6 +32,7 @@ export default function EditorTopbar({
   isExecuting,
   isSaving = false,
   isEmpty = false,
+  totalCredits = 0,
   onExecute,
   onStop,
   onSave,
@@ -111,6 +114,16 @@ export default function EditorTopbar({
 
       {/* Right: Save & Execute Action Buttons */}
       <div className="flex-1 flex justify-end items-center gap-2">
+        {workflowStatus.toUpperCase() === "COMPLETED" && (
+          <span
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-xs font-semibold flex-shrink-0"
+            title="Total node credits utilized"
+          >
+            <Coins weight="duotone" className="w-3.5 h-3.5 text-emerald-600" />
+            <span>{totalCredits} credits used</span>
+          </span>
+        )}
+
         {/* Save Canvas Button */}
         <button
           type="button"
