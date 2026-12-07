@@ -24,7 +24,7 @@ import "@xyflow/react/dist/style.css";
 import { WorkflowNodeData, formatCleanOutput } from "./CustomNode";
 import { NodePaletteItem } from "./sidebar/EditorSidebar";
 import { NodeType } from "@/utils/constants";
-import { getCredentials } from "@/api/credentials.api";
+import { getCredentials, getCredentialModels } from "@/api/credentials.api";
 import { getSocket } from "@/lib/socket";
 import {
   X,
@@ -121,6 +121,9 @@ function InnerEditorCanvas({
   const [isSaved, setIsSaved] = useState(false);
   const [outputViewMode, setOutputViewMode] = useState<"text" | "raw">("text");
   const [credentials, setCredentials] = useState<Array<{ id: string; type: string; name: string }>>([]);
+  const [fetchedModels, setFetchedModels] = useState<Record<string, Array<{ value: string; label: string }>>>({});
+  const [modelsLoading, setModelsLoading] = useState(false);
+  const [modelsError, setModelsError] = useState<string | null>(null);
 
   // Sync nodes and edges with parent component if callback provided
   useEffect(() => {
@@ -343,6 +346,58 @@ function InnerEditorCanvas({
   const selectedNodeData = selectedNode
     ? (selectedNode.data as unknown as WorkflowNodeData)
     : null;
+
+  // Fetch live models from provider API when an AI node has a credential selected
+  const selectedCredentialId = selectedNodeData?.credentialId;
+  const selectedNodeType = selectedNode?.type;
+  useEffect(() => {
+    const isAINode =
+      selectedNodeType === NodeType.CLAUDE_EXECUTER ||
+      selectedNodeType === NodeType.OPENAI_EXECUTER ||
+      selectedNodeType === NodeType.GEMINI_EXECUTER;
+
+    if (!isAINode || !selectedCredentialId) {
+      setModelsError(null);
+      return;
+    }
+
+    const providerHint =
+      selectedNodeType === NodeType.CLAUDE_EXECUTER
+        ? "CLAUDE"
+        : selectedNodeType === NodeType.OPENAI_EXECUTER
+          ? "OPENAI"
+          : "GEMINI";
+    const cacheKey = `${providerHint}:${selectedCredentialId}`;
+
+    if (fetchedModels[cacheKey]) {
+      setModelsError(null);
+      return;
+    }
+
+    let cancelled = false;
+    setModelsLoading(true);
+    setModelsError(null);
+
+    getCredentialModels(selectedCredentialId, providerHint)
+      .then((res) => {
+        if (cancelled) return;
+        const models = Array.isArray(res?.models) ? res.models : [];
+        if (models.length > 0) {
+          setFetchedModels((prev) => ({ ...prev, [cacheKey]: models }));
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setModelsError(err?.response?.data?.message || err?.message || "Failed to fetch models");
+      })
+      .finally(() => {
+        if (!cancelled) setModelsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedNodeType, selectedCredentialId, fetchedModels]);
 
   // Node deletions
   const handleDeleteNode = useCallback(
@@ -862,22 +917,19 @@ function InnerEditorCanvas({
                     className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 appearance-none pr-8 cursor-pointer"
                   >
                     <option value="">-- Choose Credential --</option>
-                    {matchingCredentials.length > 0 ? (
-                      matchingCredentials.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name} ({c.type})
-                        </option>
-                      ))
-                    ) : (
-                      credentials.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name} ({c.type})
-                        </option>
-                      ))
-                    )}
+                    {matchingCredentials.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({c.type})
+                      </option>
+                    ))}
                   </select>
                   <CaretDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
                 </div>
+                {matchingCredentials.length === 0 && (
+                  <p className="text-[11px] text-amber-600 mt-0.5">
+                    No matching credentials found. Add one in Credentials.
+                  </p>
+                )}
                 {!selectedNodeData.credentialId && (
                   <p className="text-[11px] text-amber-600 mt-0.5">
                     Required: This executor will fail unless a valid credential is selected.
@@ -887,17 +939,23 @@ function InnerEditorCanvas({
             )}
 
             {/* Claude Executor Settings */}
-            {selectedNode.type === NodeType.CLAUDE_EXECUTER && (
+            {selectedNode.type === NodeType.CLAUDE_EXECUTER && (() => {
+              const claudeOptions =
+                (selectedCredentialId && fetchedModels[`CLAUDE:${selectedCredentialId}`]) || CLAUDE_MODELS;
+              return (
               <div className="flex flex-col gap-3">
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-gray-700">Claude Model</label>
+                  <label className="text-xs font-semibold text-gray-700 flex items-center justify-between">
+                    <span>Claude Model</span>
+                    {modelsLoading && <span className="text-[10px] text-blue-600">Fetching from API...</span>}
+                  </label>
                   <div className="relative">
                     <select
-                      value={selectedNodeData.model || "claude-3-5-sonnet-20241022"}
+                      value={selectedNodeData.model || claudeOptions[0]?.value || "claude-3-5-sonnet-20241022"}
                       onChange={(e) => updateSelectedNodeData({ model: e.target.value })}
                       className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 appearance-none pr-8 cursor-pointer"
                     >
-                      {CLAUDE_MODELS.map((m) => (
+                      {claudeOptions.map((m) => (
                         <option key={m.value} value={m.value}>
                           {m.label}
                         </option>
@@ -905,6 +963,7 @@ function InnerEditorCanvas({
                     </select>
                     <CaretDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
                   </div>
+                  {modelsError && <p className="text-[11px] text-red-600">{modelsError}</p>}
                 </div>
 
                 <div className="flex flex-col gap-1">
@@ -921,20 +980,27 @@ function InnerEditorCanvas({
                   </p>
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {/* OpenAI Executor Settings */}
-            {selectedNode.type === NodeType.OPENAI_EXECUTER && (
+            {selectedNode.type === NodeType.OPENAI_EXECUTER && (() => {
+              const openaiOptions =
+                (selectedCredentialId && fetchedModels[`OPENAI:${selectedCredentialId}`]) || OPENAI_MODELS;
+              return (
               <div className="flex flex-col gap-3">
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-gray-700">OpenAI Model</label>
+                  <label className="text-xs font-semibold text-gray-700 flex items-center justify-between">
+                    <span>OpenAI Model</span>
+                    {modelsLoading && <span className="text-[10px] text-blue-600">Fetching from API...</span>}
+                  </label>
                   <div className="relative">
                     <select
-                      value={selectedNodeData.model || "gpt-4o"}
+                      value={selectedNodeData.model || openaiOptions[0]?.value || "gpt-4o"}
                       onChange={(e) => updateSelectedNodeData({ model: e.target.value })}
                       className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 appearance-none pr-8 cursor-pointer"
                     >
-                      {OPENAI_MODELS.map((m) => (
+                      {openaiOptions.map((m) => (
                         <option key={m.value} value={m.value}>
                           {m.label}
                         </option>
@@ -942,6 +1008,7 @@ function InnerEditorCanvas({
                     </select>
                     <CaretDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
                   </div>
+                  {modelsError && <p className="text-[11px] text-red-600">{modelsError}</p>}
                 </div>
 
                 <div className="flex flex-col gap-1">
@@ -971,20 +1038,27 @@ function InnerEditorCanvas({
                   />
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {/* Google Gemini Executor Settings */}
-            {selectedNode.type === NodeType.GEMINI_EXECUTER && (
+            {selectedNode.type === NodeType.GEMINI_EXECUTER && (() => {
+              const geminiOptions =
+                (selectedCredentialId && fetchedModels[`GEMINI:${selectedCredentialId}`]) || GEMINI_MODELS;
+              return (
               <div className="flex flex-col gap-3">
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-gray-700">Gemini Model</label>
+                  <label className="text-xs font-semibold text-gray-700 flex items-center justify-between">
+                    <span>Gemini Model</span>
+                    {modelsLoading && <span className="text-[10px] text-blue-600">Fetching from API...</span>}
+                  </label>
                   <div className="relative">
                     <select
-                      value={selectedNodeData.model || "gemini-1.5-flash"}
+                      value={selectedNodeData.model || geminiOptions[0]?.value || "gemini-1.5-flash"}
                       onChange={(e) => updateSelectedNodeData({ model: e.target.value })}
                       className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 appearance-none pr-8 cursor-pointer"
                     >
-                      {GEMINI_MODELS.map((m) => (
+                      {geminiOptions.map((m) => (
                         <option key={m.value} value={m.value}>
                           {m.label}
                         </option>
@@ -992,6 +1066,7 @@ function InnerEditorCanvas({
                     </select>
                     <CaretDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
                   </div>
+                  {modelsError && <p className="text-[11px] text-red-600">{modelsError}</p>}
                 </div>
 
                 <div className="flex flex-col gap-1">
@@ -1005,7 +1080,8 @@ function InnerEditorCanvas({
                   />
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {/* PostgreSQL Database Executor */}
             {selectedNode.type === NodeType.POSTGRES_EXECUTER && (
