@@ -2,6 +2,7 @@ import { create } from "zustand";
 import {
   getallWorkflow,
   saveWorkflow as apiSaveWorkflow,
+  renameWorkflow as apiRenameWorkflow,
   deleteWorkflow as apiDeleteWorkflow,
 } from "@/api/workflow.api";
 
@@ -36,6 +37,7 @@ interface WorkflowState {
   updateWorkflowStatus: (id: string, status: WorkflowItem["status"]) => void;
   setWorkflows: (workflows: WorkflowItem[]) => void;
   addWorkflow: (name: string, description: string) => Promise<any>;
+  renameWorkflow: (id: string, name: string) => Promise<void>;
   deleteWorkflow: (id: string) => Promise<void>;
 }
 
@@ -91,6 +93,14 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => ({
     // Background refresh
     get().fetchWorkflows(true);
     return res?.workflow;
+  },
+  renameWorkflow: async (id: string, name: string) => {
+    await apiRenameWorkflow(id, name);
+    set((state) => ({
+      workflows: state.workflows.map((w) =>
+        w.id === id ? { ...w, name } : w
+      ),
+    }));
   },
   deleteWorkflow: async (id: string) => {
     await apiDeleteWorkflow(id);

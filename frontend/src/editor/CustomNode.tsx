@@ -68,6 +68,7 @@ export interface WorkflowNodeData {
   code?: string;
 
   status?: "idle" | "running" | "success" | "error";
+  error?: string;
   isCompletedWorkflow?: boolean;
   onDelete?: (id: string) => void;
   onExecute?: (id: string) => void;
@@ -204,18 +205,18 @@ function CustomNode({ id, data, selected }: any) {
   // - Idle: default (border-gray-200)
   const borderClass =
     status === "running"
-      ? "border-2 border-emerald-500 ring-2 ring-emerald-500/20 animate-pulse"
+      ? "border-2 border-emerald-500 bg-emerald-50/70 ring-4 ring-emerald-500/25 shadow-md shadow-emerald-500/10"
       : status === "success"
-        ? "border-2 border-gray-400"
+        ? "border-2 border-gray-400 bg-white"
         : status === "error"
-          ? "border-2 border-red-500 ring-2 ring-red-500/20"
+          ? "border-2 border-red-500 bg-white ring-2 ring-red-500/20"
           : selected
-            ? "border-2 border-blue-600 ring-2 ring-blue-500/20"
-            : "border border-gray-200 hover:border-gray-300";
+            ? "border-2 border-blue-600 bg-white ring-2 ring-blue-500/20"
+            : "border border-gray-200 bg-white hover:border-gray-300";
 
   return (
     <div
-      className={`relative group w-[185px] rounded-xl bg-white transition-all duration-200 select-none shadow-xs ${borderClass}`}
+      className={`relative group w-[185px] rounded-xl transition-all duration-200 select-none shadow-xs ${borderClass}`}
     >
       {/* Input Handle (Left) */}
       <Handle
@@ -240,7 +241,7 @@ function CustomNode({ id, data, selected }: any) {
               <IconComponent weight="duotone" className="w-3 h-3" />
             </div>
             {status === "running" && (
-              <span className="text-[9px] font-bold text-emerald-600 bg-emerald-50 px-1 rounded animate-pulse">
+              <span className="text-[9px] font-bold text-white bg-emerald-500 px-1.5 py-0.5 rounded animate-pulse">
                 Running
               </span>
             )}
@@ -454,6 +455,16 @@ function CustomNode({ id, data, selected }: any) {
               >
                 {formatCleanOutput(nodeData.outputData)}
               </div>
+            </div>
+          )}
+
+          {/* Failure reason */}
+          {status === "error" && nodeData.error && (
+            <div
+              title={nodeData.error}
+              className="mt-1.5 bg-red-50 border border-red-200 text-red-700 text-[9px] p-1.5 rounded-md break-words line-clamp-3 leading-snug"
+            >
+              {nodeData.error}
             </div>
           )}
         </div>

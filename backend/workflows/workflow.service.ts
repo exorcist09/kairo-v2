@@ -99,6 +99,32 @@ export const remove = async (workflowId: string, userId: string) => {
   });
 };
 
+// renameWorkflow
+export const rename = async (
+  workflowId: string,
+  userId: string,
+  workflowName: string,
+) => {
+  const workflow = await prisma.workflow.findFirst({
+    where: {
+      id: workflowId,
+      userId,
+    },
+  });
+  if (!workflow) {
+    throw new Error("Workflow not found");
+  }
+
+  return await prisma.workflow.update({
+    where: {
+      id: workflowId,
+    },
+    data: {
+      workflowName,
+    },
+  });
+};
+
 // getAllWorfldow with filter/paginationa nd search as well
 export const getAll = async (
   userId: string,

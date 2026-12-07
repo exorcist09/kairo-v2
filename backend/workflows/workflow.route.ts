@@ -12,6 +12,9 @@ workflowRouter.post("/", workflowController.createWorkflowController);
 // get a particualr workflow to open editor -OK
 workflowRouter.get("/:id", workflowController.getWorkflowByIdController);
 
+// rename workflow
+workflowRouter.patch("/:id", workflowController.renameWorkflowController);
+
 // delete workflow - OK
 workflowRouter.delete("/:id", workflowController.deleteWorkflowController);
 

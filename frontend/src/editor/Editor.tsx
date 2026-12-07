@@ -146,14 +146,26 @@ export default function Editor({ workflowId }: EditorProps) {
     showToast("Execution stopped", "success");
   };
 
-  const handleExecutionComplete = () => {
+  const handleExecutionComplete = useCallback(() => {
     setIsExecuting(false);
     setWorkflowStatus("COMPLETED");
     updateWorkflowStatus(workflowId, "completed");
     useAnalyticsStore.getState().fetchAnalytics(true);
     useBillingStore.getState().fetchBillingData(true);
     showToast("Workflow execution completed successfully!", "success");
-  };
+  }, [workflowId, updateWorkflowStatus, showToast]);
+
+  const handleExecutionFailed = useCallback(
+    (error?: string) => {
+      setIsExecuting(false);
+      setWorkflowStatus("FAILED");
+      updateWorkflowStatus(workflowId, "failed");
+      useAnalyticsStore.getState().fetchAnalytics(true);
+      useBillingStore.getState().fetchBillingData(true);
+      showToast(error || "Workflow execution failed", "error");
+    },
+    [workflowId, updateWorkflowStatus, showToast],
+  );
 
   return (
     <div className="w-full h-full flex flex-col bg-white overflow-hidden font-sans relative">
@@ -225,6 +237,7 @@ export default function Editor({ workflowId }: EditorProps) {
                 initialEdges={initialEdges}
                 isExecuting={isExecuting}
                 onExecutionComplete={handleExecutionComplete}
+                onExecutionFailed={handleExecutionFailed}
                 externalAddNodeRef={addNodeRef}
                 externalSaveRef={saveCanvasRef}
                 onNodesUpdate={handleNodesUpdate}
