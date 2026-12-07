@@ -121,8 +121,8 @@ export const ExecutionNodes: SidebarNodeItem[] = [
   {
     type: NodeType.CLAUDE_EXECUTER,
     title: "Anthropic Claude",
-    description: "Claude 3.5 Sonnet & Haiku text reasoning",
-    subtitle: "Claude 3.5 Sonnet & Haiku text reasoning",
+    description: "Text generation and reasoning via Anthropic",
+    subtitle: "Text generation and reasoning via Anthropic",
     category: "ai",
     icon: Sparkle,
     iconName: "claude",
@@ -131,8 +131,8 @@ export const ExecutionNodes: SidebarNodeItem[] = [
   {
     type: NodeType.OPENAI_EXECUTER,
     title: "OpenAI GPT",
-    description: "GPT-4o & GPT-4o-mini completion and reasoning",
-    subtitle: "GPT-4o & GPT-4o-mini completion and reasoning",
+    description: "Text completion and reasoning via OpenAI",
+    subtitle: "Text completion and reasoning via OpenAI",
     category: "ai",
     icon: Sparkle,
     iconName: "openai",
@@ -141,8 +141,8 @@ export const ExecutionNodes: SidebarNodeItem[] = [
   {
     type: NodeType.GEMINI_EXECUTER,
     title: "Google Gemini",
-    description: "Gemini 1.5 Pro & Flash multimodal intelligence",
-    subtitle: "Gemini 1.5 Pro & Flash multimodal intelligence",
+    description: "Multimodal AI generation and reasoning via Google",
+    subtitle: "Multimodal AI generation and reasoning via Google",
     category: "ai",
     icon: Brain,
     iconName: "gemini",
