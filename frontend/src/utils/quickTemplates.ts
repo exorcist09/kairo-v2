@@ -69,9 +69,10 @@ export const QUICK_TEMPLATES: QuickTemplate[] = [
             iconName: "gemini",
             status: "idle",
             cost: 2,
+            credentialId: "",
             model: "gemini-1.5-flash",
             prompt:
-              "Validate and normalize the incoming webhook JSON payload into clean structured fields for database insertion.",
+              "Return only a valid PostgreSQL INSERT statement into webhook_events (payload, received_at) VALUES ('{\"event\":\"webhook_received\"}', NOW());",
           },
         },
         {
@@ -86,6 +87,7 @@ export const QUICK_TEMPLATES: QuickTemplate[] = [
             iconName: "postgres",
             status: "idle",
             cost: 2,
+            credentialId: "",
             query: "INSERT INTO webhook_events (payload, received_at) VALUES ($1, NOW());",
           },
         },
@@ -118,7 +120,7 @@ export const QUICK_TEMPLATES: QuickTemplate[] = [
     description: "Automated recurring pipeline for snapshots, indexing, and cold storage backups.",
     buildCanvas: () => {
       const httpId = createId();
-      const postgresId = createId();
+      const aiId = createId();
       const emailId = createId();
       const outputId = createId();
 
@@ -136,24 +138,26 @@ export const QUICK_TEMPLATES: QuickTemplate[] = [
             status: "idle",
             cost: 0,
             method: "GET",
-            url: "https://api.example.com/v1/snapshots/latest",
+            url: "https://jsonplaceholder.typicode.com/posts/1",
             headers: {},
-            body: {},
           },
         },
         {
-          id: postgresId,
-          name: "Index Snapshot",
-          type: NodeType.POSTGRES_EXECUTER,
+          id: aiId,
+          name: "Summarize Snapshot",
+          type: NodeType.OPENAI_EXECUTER,
           position: { x: 360, y: 180 },
           data: {
-            title: "Index Snapshot",
-            subtitle: "Execute SQL queries, updates, and transactions",
-            category: "action",
-            iconName: "postgres",
+            title: "Summarize Snapshot",
+            subtitle: "GPT-4o & GPT-4o-mini completion and reasoning",
+            category: "ai",
+            iconName: "openai",
             status: "idle",
-            cost: 2,
-            query: "INSERT INTO sync_snapshots (snapshot_data, synced_at) VALUES ($1, NOW());",
+            cost: 3,
+            credentialId: "",
+            model: "gpt-4o-mini",
+            temperature: 0.7,
+            prompt: "Summarize the fetched snapshot status and produce a concise sync report.",
           },
         },
         {
@@ -168,10 +172,11 @@ export const QUICK_TEMPLATES: QuickTemplate[] = [
             iconName: "email",
             status: "idle",
             cost: 1,
+            credentialId: "",
             from: "notifications@kairo.dev",
-            to: "ops@example.com",
+            to: "",
             subject: "Scheduled Cron Sync Completed",
-            body: "Snapshot indexing and cold storage backup completed successfully.",
+            body: "",
           },
         },
         {
@@ -193,7 +198,7 @@ export const QUICK_TEMPLATES: QuickTemplate[] = [
 
       return {
         nodes,
-        connections: chainConnections([httpId, postgresId, emailId, outputId]),
+        connections: chainConnections([httpId, aiId, emailId, outputId]),
       };
     },
   },
@@ -236,6 +241,7 @@ export const QUICK_TEMPLATES: QuickTemplate[] = [
             iconName: "claude",
             status: "idle",
             cost: 3,
+            credentialId: "",
             model: "claude-3-5-sonnet-20241022",
             prompt:
               "Analyze the incoming support log, classify severity (P1-P3), identify root cause, and produce a concise structured alert summary.",
