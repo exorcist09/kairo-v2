@@ -8,7 +8,6 @@ import { executeOpenai } from "./executors/openAi.executor";
 import { executeOutput } from "./executors/output.executor";
 import { executePostgres } from "./executors/postgresql.executor";
 import { executeEmail } from "./executors/send-email.executor";
-import { executeSlack } from "./executors/slack.executor";
 import { executeWebhook } from "./executors/webhook.executor";
 
 export const executorRegistry = {
@@ -23,5 +22,4 @@ export const executorRegistry = {
   POSTGRES_EXECUTER: executePostgres,
   EMAIL_EXECUTER: executeEmail,
   GOOGLE_FORM_EXECUTER: executeGoogleform,
-  SLACK_EXECUTER: executeSlack,
 };

@@ -15,7 +15,6 @@ export const nodeComponents = {
   [NodeType.POSTGRES_EXECUTER]: CustomNode,
   [NodeType.EMAIL_EXECUTER]: CustomNode,
   [NodeType.GOOGLE_FORM_EXECUTER]: CustomNode,
-  [NodeType.SLACK_EXECUTER]: CustomNode,
   [NodeType.IF_ELSE_EXECUTER]: CustomNode,
   [NodeType.SWITCH_EXECUTER]: CustomNode,
   [NodeType.CODE_EXECUTER]: CustomNode,

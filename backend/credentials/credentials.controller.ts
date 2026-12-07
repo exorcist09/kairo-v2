@@ -92,3 +92,29 @@ export const deleteCredentialController = async (
   }
 };
 
+export const getCredentialModelsController = async (
+  req: Request,
+  res: Response,
+) => {
+  try {
+    const userId = getUserId(req);
+    if (!userId) {
+      return res.status(400).json({ message: "User Not found" });
+    }
+
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    if (!id) {
+      return res.status(400).json({ message: "Credential ID is required" });
+    }
+
+    const provider = typeof req.query.provider === "string" ? req.query.provider : undefined;
+    const models = await workflowService.listModels(userId, id, provider);
+
+    return res.status(200).json({ models });
+  } catch (error) {
+    return res.status(400).json({
+      message: error instanceof Error ? error.message : "Failed to fetch models",
+    });
+  }
+};
+

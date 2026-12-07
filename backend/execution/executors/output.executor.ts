@@ -1,15 +1,15 @@
-import type { NodeExecutor } from "./node_context.schema";
+import { getUpstreamResults, type NodeExecutor } from "./node_context.schema";
 
 export const executeOutput: NodeExecutor = async (node, context) => {
-  const connection = context.connections.find(
-    (connection) => connection.toNodeId === node.id,
-  );
+  const upstream = getUpstreamResults(node.id, context);
 
-  if (!connection) {
-    throw new Error("Output has no incoming connection");
+  if (upstream.length === 0) {
+    const hasConnection = context.connections.some((c) => c.toNodeId === node.id);
+    if (!hasConnection) {
+      throw new Error("Output has no incoming connection");
+    }
+    throw new Error("Previous node did not return any result");
   }
 
-  const previousResult = context.results[connection.fromNodeId];
-
-  return previousResult;
+  return upstream.length === 1 ? upstream[0] : upstream;
 };
