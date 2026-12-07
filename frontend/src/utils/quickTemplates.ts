@@ -205,11 +205,11 @@ export const QUICK_TEMPLATES: QuickTemplate[] = [
   {
     id: "ai-reasoning-pipeline",
     name: "AI Reasoning Pipeline",
-    description: "Analyze incoming support logs with Kai AI and dispatch structured Slack alerts.",
+    description: "Analyze incoming support logs with Kai AI and dispatch structured email alerts.",
     buildCanvas: () => {
       const inputId = createId();
       const claudeId = createId();
-      const slackId = createId();
+      const emailId = createId();
       const outputId = createId();
 
       const nodes: CanvasNodePayload[] = [
@@ -248,19 +248,22 @@ export const QUICK_TEMPLATES: QuickTemplate[] = [
           },
         },
         {
-          id: slackId,
-          name: "Slack Alert",
-          type: NodeType.SLACK_EXECUTER,
+          id: emailId,
+          name: "Email Alert",
+          type: NodeType.EMAIL_EXECUTER,
           position: { x: 620, y: 180 },
           data: {
-            title: "Slack Alert",
-            subtitle: "Post automated messages to Slack channels",
+            title: "Email Alert",
+            subtitle: "Send automated email alerts to your team",
             category: "action",
-            iconName: "slack",
+            iconName: "email",
             status: "idle",
             cost: 1,
-            channel: "#support-alerts",
-            message: "Kai AI Support Alert: {{output}}",
+            credentialId: "",
+            to: "oncall@example.com",
+            subject: "Kai AI Support Alert",
+            bodyMode: "auto",
+            body: "",
           },
         },
         {
@@ -282,7 +285,7 @@ export const QUICK_TEMPLATES: QuickTemplate[] = [
 
       return {
         nodes,
-        connections: chainConnections([inputId, claudeId, slackId, outputId]),
+        connections: chainConnections([inputId, claudeId, emailId, outputId]),
       };
     },
   },

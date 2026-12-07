@@ -47,6 +47,7 @@ export interface WorkflowNodeData {
   from?: string;
   to?: string;
   subject?: string;
+  bodyMode?: "auto" | "manual";
   query?: string;
   formUrl?: string;
   formId?: string;
