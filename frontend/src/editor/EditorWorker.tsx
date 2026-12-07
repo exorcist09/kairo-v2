@@ -218,6 +218,9 @@ export default function EditorWorker({
     if (d.headers && Object.keys(d.headers).length > 0) configParams.headers = d.headers;
     if (d.body && Object.keys(d.body).length > 0) configParams.body = d.body;
     if (d.query) configParams.query = d.query;
+    if (d.queryMode) configParams.queryMode = d.queryMode;
+    if (d.params) configParams.params = d.params;
+    if (d.runInTransaction) configParams.runInTransaction = d.runInTransaction;
     if (d.to) configParams.to = d.to;
     if (d.subject) configParams.subject = d.subject;
     if (d.channel) configParams.channel = d.channel;
