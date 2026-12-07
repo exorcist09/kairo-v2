@@ -22,6 +22,7 @@ import { useBillingStore } from "@/zusstore/billing.store";
 import { useCredentialStore } from "@/zusstore/credential.store";
 import { useWorkflowStore } from "@/zusstore/workflow.store";
 import { useAnalyticsStore } from "@/zusstore/analytics.store";
+import { useNotificationStore } from "@/zusstore/notification.store";
 import {
   HomeStatsCardSkeleton,
   HomeGraphCardSkeleton,
@@ -147,11 +148,14 @@ export default function Home() {
           {/* Notification Button */}
           <Link
             href="/notifications"
-            className="w-9 h-9 rounded-full bg-white border border-gray-200 flex items-center justify-center text-gray-600 hover:text-blue-600 hover:border-blue-200 hover:shadow-xs transition-all cursor-pointer"
+            className="relative w-9 h-9 rounded-full bg-white border border-gray-200 flex items-center justify-center text-gray-600 hover:text-blue-600 hover:border-blue-200 hover:shadow-xs transition-all cursor-pointer"
             title="Notifications"
             aria-label="Notifications"
           >
             <Bell className="w-4 h-4" />
+            {unreadNotificationsCount > 0 && (
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-blue-600 ring-2 ring-white" />
+            )}
           </Link>
 
           {/* New Workflow Button */}

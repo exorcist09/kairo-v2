@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   Bell,
   CheckCircle,
@@ -15,94 +16,47 @@ import {
   Clock,
   Check,
 } from "@phosphor-icons/react";
+import { useNotificationStore, type NotificationItem } from "@/zusstore/notification.store";
 
-interface NotificationItem {
-  id: string;
-  title: string;
-  description: string;
-  category: "workflow" | "system" | "security";
-  type: "success" | "warning" | "error" | "info";
-  timestamp: string;
-  isRead: boolean;
-  link?: string;
+function formatRelativeTime(isoDate: string): string {
+  const ts = new Date(isoDate).getTime();
+  if (Number.isNaN(ts)) return isoDate;
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return "Just now";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay === 1) return "Yesterday";
+  if (diffDay < 7) return `${diffDay}d ago`;
+  return new Date(ts).toLocaleDateString();
 }
 
-const INITIAL_NOTIFICATIONS: NotificationItem[] = [
-  {
-    id: "notif-1",
-    title: "Workflow 'Customer Onboarding' completed",
-    description: "42 user records were successfully synced to PostgreSQL database without errors.",
-    category: "workflow",
-    type: "success",
-    timestamp: "12 minutes ago",
-    isRead: false,
-    link: "/workflows",
-  },
-  {
-    id: "notif-2",
-    title: "Stripe Credential Expiring Soon",
-    description: "Your connected Stripe API key will expire in 3 days. Update it to prevent execution pauses.",
-    category: "security",
-    type: "warning",
-    timestamp: "2 hours ago",
-    isRead: false,
-    link: "/credentials",
-  },
-  {
-    id: "notif-3",
-    title: "Execution Failed: 'Slack Webhook Dispatcher'",
-    description: "Encountered 400 Bad Request during payload delivery to webhook URL.",
-    category: "workflow",
-    type: "error",
-    timestamp: "5 hours ago",
-    isRead: false,
-    link: "/workflows",
-  },
-  {
-    id: "notif-4",
-    title: "Welcome to Kairo v2!",
-    description: "Explore the redesigned dashboard, flexible canvas editor, and enhanced authentication.",
-    category: "system",
-    type: "info",
-    timestamp: "Yesterday",
-    isRead: true,
-  },
-  {
-    id: "notif-5",
-    title: "Monthly Usage Milestone Reached",
-    description: "You've successfully processed over 1,200 automated workflow executions this cycle.",
-    category: "system",
-    type: "success",
-    timestamp: "2 days ago",
-    isRead: true,
-    link: "/billing",
-  },
-];
-
 export default function NotificationPage() {
-  const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
+  const {
+    notifications,
+    isLoading,
+    error,
+    fetchNotifications,
+    toggleRead,
+    markAsRead,
+    markAllAsRead,
+    deleteNotification,
+    clearAll,
+  } = useNotificationStore();
+
   const [filter, setFilter] = useState<"all" | "unread" | "workflow" | "system">("all");
 
+  useEffect(() => {
+    fetchNotifications(true);
+  }, [fetchNotifications]);
+
   const unreadCount = notifications.filter((n) => !n.isRead).length;
-
-  const markAllAsRead = () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-  };
-
-  const clearAll = () => {
-    setNotifications([]);
-  };
-
-  const toggleRead = (id: string) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, isRead: !n.isRead } : n))
-    );
-  };
-
-  const deleteNotification = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setNotifications((prev) => prev.filter((n) => n.id !== id));
-  };
+  const workflowCount = notifications.filter((n) => n.category === "workflow").length;
+  const systemCount = notifications.filter(
+    (n) => n.category === "system" || n.category === "security",
+  ).length;
 
   const filteredNotifications = notifications.filter((n) => {
     if (filter === "unread") return !n.isRead;
@@ -151,7 +105,7 @@ export default function NotificationPage() {
 
   return (
     <div className="w-full h-full flex flex-col">
-      {/* Page Header (No unread count badge) */}
+      {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-4 flex-shrink-0">
         <div className="flex items-center gap-3">
           <h1 className="text-2xl font-bold text-gray-900">Notifications</h1>
@@ -184,26 +138,29 @@ export default function NotificationPage() {
 
       {/* Main Container */}
       <div className="flex-1 border border-gray-200 rounded-2xl bg-white overflow-hidden flex flex-col">
-        {/* Filters Bar (No unread count badge in tab label) */}
+        {/* Filters Bar */}
         <div className="border-b border-gray-200 px-6 py-4 flex items-center justify-between bg-gray-50/50 flex-shrink-0">
           <div className="flex items-center gap-1 sm:gap-2">
             {[
-              { key: "all", label: "All" },
-              { key: "unread", label: "Unread" },
-              { key: "workflow", label: "Workflows" },
-              { key: "system", label: "System" },
+              { key: "all", label: "All", count: notifications.length },
+              { key: "unread", label: "Unread", count: unreadCount },
+              { key: "workflow", label: "Workflows", count: workflowCount },
+              { key: "system", label: "System", count: systemCount },
             ].map((tab) => (
               <button
                 key={tab.key}
                 type="button"
                 onClick={() => setFilter(tab.key as any)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
                   filter === tab.key
                     ? "bg-white text-blue-600 shadow-xs border border-gray-200"
                     : "text-gray-600 hover:text-gray-900 hover:bg-gray-100/60"
                 }`}
               >
-                {tab.label}
+                <span>{tab.label}</span>
+                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-gray-100 text-gray-600">
+                  {tab.count}
+                </span>
               </button>
             ))}
           </div>
@@ -216,7 +173,18 @@ export default function NotificationPage() {
 
         {/* Notifications List */}
         <div className="flex-1 overflow-y-auto no-scrollbar p-4 sm:p-6 flex flex-col gap-3">
-          {filteredNotifications.length === 0 ? (
+          {error && (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+              {error}
+            </div>
+          )}
+
+          {isLoading && notifications.length === 0 ? (
+            <div className="flex-1 flex flex-col items-center justify-center py-16 text-center">
+              <div className="w-8 h-8 rounded-full border-2 border-blue-600/20 border-t-blue-600 animate-spin mb-3" />
+              <p className="text-xs text-gray-500">Loading notifications...</p>
+            </div>
+          ) : filteredNotifications.length === 0 ? (
             /* Empty State */
             <div className="flex-1 flex flex-col items-center justify-center py-16 text-center">
               <div className="w-16 h-16 rounded-2xl bg-gray-50 border border-gray-200 flex items-center justify-center text-gray-400 mb-4 shadow-xs">
@@ -264,12 +232,19 @@ export default function NotificationPage() {
                     </p>
                     <div className="flex items-center gap-3 mt-1 text-[11px] text-gray-400">
                       <span className="flex items-center gap-1">
-                        <Clock className="w-3 h-3" /> {item.timestamp}
+                        <Clock className="w-3 h-3" /> {formatRelativeTime(item.createdAt)}
                       </span>
                       {item.link && (
-                        <span className="text-blue-600 font-medium hover:underline">
+                        <Link
+                          href={item.link}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            markAsRead(item.id);
+                          }}
+                          className="text-blue-600 font-medium hover:underline"
+                        >
                           View details →
-                        </span>
+                        </Link>
                       )}
                     </div>
                   </div>
@@ -290,7 +265,10 @@ export default function NotificationPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={(e) => deleteNotification(item.id, e)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      deleteNotification(item.id);
+                    }}
                     title="Delete notification"
                     className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
                   >

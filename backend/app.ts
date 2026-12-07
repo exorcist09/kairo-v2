@@ -8,6 +8,7 @@ import workflowRouter from "./workflows/workflow.route";
 import credentialsRouter from "./credentials/credentials.route";
 import billingRouter from "./billing/billing.route";
 import analyticsRouter from "./analytics/analytics.route";
+import notificationsRouter from "./notifications/notifications.route";
 
 const app = express();
 
@@ -42,5 +43,8 @@ app.use("/api/billing", billingRouter);
 
 // OK
 app.use("/api/analytics", analyticsRouter);
+
+// OK
+app.use("/api/notifications", notificationsRouter);
 
 export default app;
